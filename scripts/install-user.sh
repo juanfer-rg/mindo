@@ -22,3 +22,12 @@ systemctl --user daemon-reload
 gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
     --method org.freedesktop.DBus.ReloadConfig > /dev/null
 echo "Installed. GNOME Shell finds the extension after logging out and in again."
+
+# Ask the user's own shell: its PATH may differ from the one of this script.
+found=$(env PATH=/usr/local/bin:/usr/bin:/bin "${SHELL:-/bin/bash}" -ic 'command -v mindo' \
+    2> /dev/null < /dev/null | tail -n 1) || true
+if [ "$found" != "$bin/mindo" ]; then
+    echo "Your shell does not look for programs in $bin. Add this line to its"
+    echo "configuration (~/.zshrc or ~/.bashrc) and open a new terminal:"
+    echo '    export PATH="$HOME/.local/bin:$PATH"'
+fi
