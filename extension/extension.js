@@ -1,0 +1,36 @@
+// The service decides which image goes where. This extension tells it which
+// monitors and workspaces exist, and draws what it answers.
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+import {Service} from './service.js';
+import {Wallpapers} from './wallpapers.js';
+
+export default class MindoExtension extends Extension {
+    enable() {
+        this._wallpapers = new Wallpapers();
+        this._service = new Service({
+            onWallpapers: rows => this._wallpapers.show(rows),
+            onLost: () => this._wallpapers.hide(),
+        });
+
+        const sendLayout = () => this._service.queueLayout();
+        global.workspace_manager.connectObject(
+            'notify::n-workspaces', sendLayout, this);
+        Main.layoutManager.connectObject('monitors-changed', sendLayout, this);
+        // Locking the screen does not disable the extension.
+        Main.sessionMode.connectObject('updated',
+            () => this._service.sendLocked(), this);
+    }
+
+    disable() {
+        global.workspace_manager.disconnectObject(this);
+        Main.layoutManager.disconnectObject(this);
+        Main.sessionMode.disconnectObject(this);
+        this._service.destroy();
+        this._service = null;
+        this._wallpapers.destroy();
+        this._wallpapers = null;
+    }
+}

@@ -4,21 +4,33 @@
 # The extension manager apps are hidden because the Shell only goes online to
 # update extensions when one of them is installed.
 #
-# Usage: run.sh WORKDIR CONFIG_JSON SCRIPT [ARGS...]
+# The Mindo service runs in it, with the extension of this repository.
+#
+# Usage: run.sh WORKDIR IMAGES SCRIPT [ARGS...]
+#   IMAGES is a folder made by make_images.py.
 # Environment:
+#   FOLDER      folder for the wallpapers   (default IMAGES/wallpapers)
+#   MINDO_BIN   folder with the programs    (default: the release build)
+#   MODE        initial mode                (default "combined")
+#   ORDER       order of the images         (default "sequential")
 #   MONITORS    virtual monitors            (default "1920x1080 1920x1080")
 #   EXTENSIONS  extra extension UUIDs, copied from the user or system folders
 #   EXTENSION_DIR  folder searched first for those extensions
 #   DYNAMIC     true for dynamic workspaces (default false, 3 workspaces)
-#   WALLPAPER   system wallpaper of the isolated session
+#   WALLPAPER   system wallpaper of the isolated session (default IMAGES/system.png)
 #   KEYFILE     extra dconf keyfile to load
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
 if [[ ${1:-} != --inside ]]; then
-    work=$(realpath -m "$1"); config=$(realpath "$2"); shift 2
+    work=$(realpath -m "$1"); images=$(realpath "$2"); shift 2
+    if [[ -z ${MINDO_BIN:-} ]]; then
+        cargo build --quiet --release --manifest-path "$here/../../Cargo.toml"
+        MINDO_BIN=$(cargo metadata --manifest-path "$here/../../Cargo.toml" --no-deps --format-version 1 \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')/release
+    fi
     rm -rf "$work/session"
-    mkdir -p "$work/session"/{home,config,data/gnome-shell/extensions,cache,state,services} "$work/out"
+    mkdir -p "$work/session"/{home,config/mindo,data/gnome-shell/extensions,cache,state,services} "$work/out"
     mkdir "$work/session/home/Desktop"; touch "$work/session/home/Desktop/test-icon.txt"
     mkdir "$work/session/data/applications"
     for app in org.gnome.Extensions com.mattjakeman.ExtensionManager; do
@@ -28,14 +40,20 @@ if [[ ${1:-} != --inside ]]; then
     run=$(mktemp -d /tmp/mindo-run.XXXXXX); chmod 700 "$run"
     s=$work/session
 
-    for uuid in mindo@juanfer-rg.github.io mindo-test-driver@juanfer-rg.github.io ${EXTENSIONS:-}; do
-        for dir in ${EXTENSION_DIR:+"$EXTENSION_DIR"} "$here/.." "$here" "$HOME/.local/share/gnome-shell/extensions" /usr/share/gnome-shell/extensions; do
+    cp -r "$here/../../extension" "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io"
+    for uuid in mindo-test-driver@juanfer-rg.github.io ${EXTENSIONS:-}; do
+        for dir in ${EXTENSION_DIR:+"$EXTENSION_DIR"} "$here" "$HOME/.local/share/gnome-shell/extensions" /usr/share/gnome-shell/extensions; do
             if [[ -d $dir/$uuid ]]; then
                 cp -r "$dir/$uuid" "$s/data/gnome-shell/extensions/"; break
             fi
         done
     done
-    cp "$config" "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io/config.json"
+    cat > "$s/config/mindo/config.toml" <<CONF
+mode = "${MODE:-combined}"
+interval = "2h"
+order = "${ORDER:-sequential}"
+folders = ["${FOLDER:-$images/wallpapers}"]
+CONF
     cp /usr/share/dbus-1/services/ca.desrt.dconf.service "$s/services/"
 
     for bus in session system; do
@@ -49,7 +67,7 @@ CONF
     done
 
     status=0
-    env -i PATH="$PATH" LANG=C.UTF-8 USER="$USER" LOGNAME="$USER" SHELL=/bin/sh \
+    env -i PATH="$(realpath "$MINDO_BIN"):$PATH" LANG=C.UTF-8 USER="$USER" LOGNAME="$USER" SHELL=/bin/sh \
         HOME="$s/home" XDG_CONFIG_HOME="$s/config" XDG_DATA_HOME="$s/data" \
         XDG_CACHE_HOME="$s/cache" XDG_STATE_HOME="$s/state" XDG_RUNTIME_DIR="$run" \
         XDG_CURRENT_DESKTOP=ubuntu:GNOME XDG_SESSION_TYPE=wayland \
@@ -57,7 +75,7 @@ CONF
         DBUS_SYSTEM_BUS_ADDRESS="unix:path=$run/system-bus" \
         MINDO_TEST_SESSION=1 WORK="$work" OUT="$work/out" \
         MONITORS="${MONITORS:-1920x1080 1920x1080}" EXTENSIONS="${EXTENSIONS:-}" \
-        DYNAMIC="${DYNAMIC:-false}" WALLPAPER="${WALLPAPER:-}" KEYFILE="${KEYFILE:-}" \
+        DYNAMIC="${DYNAMIC:-false}" WALLPAPER="${WALLPAPER:-$images/system.png}" KEYFILE="${KEYFILE:-}" \
         "$0" --inside "$@" || status=$?
     rm -rf "$run"
     exit $status
@@ -67,7 +85,7 @@ shift
 dbus-daemon --config-file="$WORK/session/session.conf" --nofork & bus1=$!
 dbus-daemon --config-file="$WORK/session/system.conf" --nofork & bus2=$!
 shell=
-trap 'kill $shell 2>/dev/null; wait $shell 2>/dev/null || true; kill $bus1 $bus2 2>/dev/null || true' EXIT
+trap 'kill ${SERVICE_PID:-} $shell 2>/dev/null; wait $shell 2>/dev/null || true; kill $bus1 $bus2 2>/dev/null || true' EXIT
 for _ in $(seq 50); do [[ -S $XDG_RUNTIME_DIR/session-bus && -S $XDG_RUNTIME_DIR/system-bus ]] && break; sleep 0.1; done
 
 enabled="'mindo@juanfer-rg.github.io', 'mindo-test-driver@juanfer-rg.github.io'"
@@ -104,4 +122,7 @@ for _ in $(seq 150); do
     kill -0 $shell || { tail -30 "$WORK/out/shell.log"; exit 1; }
     sleep 0.2
 done
+
+mindo-service 2> "$WORK/out/service.log" & export SERVICE_PID=$!
+for _ in $(seq 50); do mindo status >/dev/null 2>&1 && break; sleep 0.1; done
 "$@"

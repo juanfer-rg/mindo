@@ -64,13 +64,19 @@ const T = {
         return n;
     },
 
+    // Whether something is moving, so that every frame counts. Otherwise the
+    // time between two frames means nothing: the Shell only draws on demand.
+    isAnimating: () => !!Main.wm._workspaceAnimation._switchData ||
+        Main.overview.animationInProgress ||
+        Main.layoutManager._backgroundGroup.get_n_children() > Main.layoutManager.monitors.length,
+
     // Frame timing per stage view, in milliseconds.
     record() {
         const views = new Map();
         const starts = new Map();
         const get = view => {
             if (!views.has(view))
-                views.set(view, {at: [], cpu: []});
+                views.set(view, {at: [], cpu: [], moving: []});
             return views.get(view);
         };
         const ids = [
@@ -82,6 +88,7 @@ const T = {
                 const data = get(view);
                 data.at.push(starts.get(view) / 1000);
                 data.cpu.push((now - starts.get(view)) / 1000);
+                data.moving.push(T.isAnimating());
             }),
         ];
         // Main loop stalls, whatever their cause.

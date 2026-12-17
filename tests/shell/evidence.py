@@ -1,9 +1,11 @@
 """Screenshots of every mode with real wallpapers."""
-from common import OUT, js
+from common import OUT, js, mindo, settle
 
 js('await T.sleep(2500); T.Main.overview.hide(); await T.sleep(800)')
 for mode in ('workspace', 'monitor', 'combined'):
-    js(f'T.go(0); await T.sleep(700); T.mindo.setMode("{mode}"); await T.sleep(3000)')
+    js('T.go(0); await T.sleep(700)')
+    mindo('mode', mode)
+    settle()
     for w in range(3):
         js(f'T.go({w}); await T.sleep(900); await T.shot("{OUT}/{mode}-desktop-{w + 1}.png")')
     js(f'''T.go(0); await T.sleep(900); T.St.Settings.get().slow_down_factor = 10;

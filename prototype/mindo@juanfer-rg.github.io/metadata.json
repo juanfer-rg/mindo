@@ -1,6 +1,0 @@
-{
-  "uuid": "mindo@juanfer-rg.github.io",
-  "name": "Mindo (prototype)",
-  "description": "Draws a different wallpaper per workspace, per monitor, or per combination of both.",
-  "shell-version": ["50"]
-}
