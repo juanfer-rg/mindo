@@ -57,11 +57,26 @@ pub enum Slot {
 }
 
 impl Slot {
+    pub(crate) fn new(mode: Mode, workspace: u32, monitor: &MonitorId) -> Self {
+        match mode {
+            Mode::Workspace => Self::Workspace { workspace },
+            Mode::Monitor => Self::Monitor { monitor: monitor.clone() },
+            Mode::Combined => Self::Combined { workspace, monitor: monitor.clone() },
+        }
+    }
+
     pub fn mode(&self) -> Mode {
         match self {
             Self::Workspace { .. } => Mode::Workspace,
             Self::Monitor { .. } => Mode::Monitor,
             Self::Combined { .. } => Mode::Combined,
+        }
+    }
+
+    pub fn workspace(&self) -> Option<u32> {
+        match self {
+            Self::Monitor { .. } => None,
+            Self::Workspace { workspace } | Self::Combined { workspace, .. } => Some(*workspace),
         }
     }
 

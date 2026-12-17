@@ -4,6 +4,7 @@
 //! original's path, the target, and a hash of the original's size and date.
 //! There is no index to damage, and a modified original simply has another name.
 
+mod compose;
 mod render;
 mod worker;
 
@@ -21,6 +22,7 @@ use std::{
 };
 
 use crate::library::Library;
+pub use compose::{Part, compose};
 pub use worker::{Job, Report, Worker};
 
 /// Increase it when the result of rendering changes.

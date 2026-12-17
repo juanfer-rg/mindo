@@ -337,3 +337,30 @@ fn filling_stops_when_the_cache_is_full() {
     assert_eq!(fixture.cache.stats().wallpapers, 1);
     assert!(wallpaper.exists());
 }
+
+#[test]
+fn parts_are_joined_in_their_place() {
+    use mindo_core::cache::{Part, compose};
+
+    let dir = tempfile::tempdir().unwrap();
+    let solid = |name: &str, colour: [u8; 3], size: (u32, u32)| {
+        let path = dir.path().join(name);
+        image::RgbImage::from_pixel(size.0, size.1, image::Rgb(colour)).save(&path).unwrap();
+        path
+    };
+    let part = |file, x, y, width, height| Part { file, x, y, width, height };
+    let parts = [
+        part(solid("red.png", [250, 0, 0], (200, 100)), 0, 0, 200, 100),
+        // Another size, so it has to be fitted.
+        part(solid("blue.png", [0, 0, 250], (50, 50)), 200, 20, 100, 60),
+    ];
+    let joined = image::load_from_memory(&compose(&parts, 300, 100).unwrap()).unwrap().into_rgb8();
+    assert_eq!(joined.dimensions(), (300, 100));
+    for ((x, y), expected) in
+        [((100, 50), [250, 0, 0]), ((250, 50), [0, 0, 250]), ((250, 5), [0, 0, 0])]
+    {
+        let found = joined.get_pixel(x, y).0;
+        let close = found.iter().zip(expected).all(|(a, b)| a.abs_diff(b) < 12);
+        assert!(close, "{x},{y}: {found:?}");
+    }
+}

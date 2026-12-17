@@ -9,7 +9,7 @@ use std::{
 use super::{Cache, CacheError, Target};
 
 /// One image and everything it is needed for, so that it is decoded once.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Job {
     pub image: PathBuf,
     pub targets: Vec<Target>,

@@ -11,6 +11,7 @@ const EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
 #[derive(Clone, Debug, Default)]
 pub struct Library {
     images: Vec<PathBuf>,
+    folders: Vec<PathBuf>,
     problems: Vec<ScanProblem>,
 }
 
@@ -38,6 +39,11 @@ impl Library {
 
     pub fn images(&self) -> &[PathBuf] {
         &self.images
+    }
+
+    /// Every folder that was read, including the ones inside others.
+    pub fn folders(&self) -> &[PathBuf] {
+        &self.folders
     }
 
     pub fn problems(&self) -> &[ScanProblem] {
@@ -78,7 +84,9 @@ impl Library {
         if !visited.insert((metadata.dev(), metadata.ino())) {
             return Ok(());
         }
-        for entry in fs::read_dir(folder)? {
+        let entries = fs::read_dir(folder)?;
+        self.folders.push(folder.into());
+        for entry in entries {
             let entry = entry?;
             let path = entry.path();
             if entry.file_name().as_encoded_bytes().starts_with(b".") {
@@ -112,7 +120,8 @@ fn has_image_extension(path: &Path) -> bool {
     path.extension().is_some_and(|found| EXTENSIONS.iter().any(|e| found.eq_ignore_ascii_case(e)))
 }
 
-fn expand_home(path: &Path) -> PathBuf {
+/// Replaces a leading `~` with the home folder.
+pub fn expand_home(path: &Path) -> PathBuf {
     match (path.strip_prefix("~"), env::home_dir()) {
         (Ok(rest), Some(home)) => home.join(rest),
         _ => path.to_owned(),
@@ -144,6 +153,9 @@ mod tests {
         let expected = ["a.PNG", "b.jpg", "sub/c.jpeg"].map(|name| root.join(name));
         assert_eq!(library.images(), expected);
         assert!(library.problems().is_empty());
+        let mut folders = library.folders().to_vec();
+        folders.sort_unstable();
+        assert_eq!(folders, [root.into(), root.join("folder.jpg"), root.join("sub")]);
     }
 
     #[test]

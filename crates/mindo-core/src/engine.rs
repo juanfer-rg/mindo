@@ -32,6 +32,16 @@ pub struct Engine {
     history: HashMap<Slot, History>,
 }
 
+/// The image of one monitor while one workspace is active.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placement {
+    pub workspace: u32,
+    pub connector: String,
+    pub image: PathBuf,
+    /// The size in which that monitor needs it.
+    pub target: Target,
+}
+
 /// Images shown before and, after going back, the ones to return to.
 #[derive(Clone, Debug, Default)]
 struct History {
@@ -199,6 +209,40 @@ impl Engine {
             .collect()
     }
 
+    /// The slots that exist now in the current mode.
+    pub fn slots(&self) -> &[Slot] {
+        &self.live
+    }
+
+    /// The same as `wallpapers`, for every combination of workspace and
+    /// monitor: whoever draws does not need to know the mode.
+    pub fn placements(&self) -> Vec<Placement> {
+        let mut placements = Vec::new();
+        for workspace in 1..=self.workspaces {
+            for (id, info) in &self.monitors {
+                let slot = Slot::new(self.mode, workspace, id);
+                let Some(assignment) = self.state.assignments.get(&slot) else { continue };
+                placements.push(Placement {
+                    workspace,
+                    connector: info.connector.clone(),
+                    image: assignment.image.clone(),
+                    target: Target::Wallpaper { width: info.width, height: info.height },
+                });
+            }
+        }
+        placements
+    }
+
+    /// Drops an image that cannot be shown, also where the user chose it. Call
+    /// `refresh` afterwards.
+    pub fn forget(&mut self, image: &Path) {
+        self.state.assignments.retain(|_, assignment| assignment.image != image);
+        for history in self.history.values_mut() {
+            history.back.retain(|old| old.image != image);
+            history.forward.retain(|old| old.image != image);
+        }
+    }
+
     /// What `wallpapers` will return after `next`, to prepare it in advance.
     pub fn upcoming(&self, library: &Library) -> Vec<(Slot, PathBuf)> {
         let mut future = self.clone();
@@ -221,6 +265,11 @@ impl Engine {
     /// The identity of a connected monitor, given its connector.
     pub fn monitor_at(&self, connector: &str) -> Option<&MonitorId> {
         self.monitors.iter().find(|(_, info)| info.connector == connector).map(|(id, _)| id)
+    }
+
+    /// The connector of a connected monitor, given its identity.
+    pub fn connector_of(&self, monitor: &MonitorId) -> Option<&str> {
+        self.monitors.iter().find(|(id, _)| id == monitor).map(|(_, info)| info.connector.as_str())
     }
 
     fn advance(&mut self, direction: Direction, library: &Library) {

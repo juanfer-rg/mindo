@@ -395,3 +395,40 @@ fn state_survives_on_disk() {
     let error = State::load(&path).unwrap_err().to_string();
     assert!(error.contains("state.json is damaged"), "{error}");
 }
+
+#[test]
+fn placements_cover_every_workspace_and_monitor_in_every_mode() {
+    let (_dir, library) = library(20);
+    for (mode, distinct) in [(Mode::Workspace, 3), (Mode::Monitor, 2), (Mode::Combined, 6)] {
+        let engine = engine(mode, Order::Random, 3, &library);
+        let placements = engine.placements();
+        let places: Vec<_> =
+            placements.iter().map(|p| (p.workspace, p.connector.as_str())).collect();
+        let expected: Vec<_> = (1..=3).flat_map(|w| [(w, "eDP-1"), (w, "DP-1")]).collect();
+        assert_eq!(places, expected);
+        assert_eq!(placements.iter().map(|p| &p.image).collect::<HashSet<_>>().len(), distinct);
+        for place in placements {
+            let (width, height) =
+                if place.connector == "eDP-1" { (1920, 1080) } else { (2560, 1440) };
+            assert_eq!(place.target, Target::Wallpaper { width, height });
+        }
+    }
+}
+
+#[test]
+fn a_forgotten_image_is_replaced_even_if_the_user_chose_it() {
+    let (dir, library) = library(10);
+    let mut engine = engine(Mode::Workspace, Order::Sequential, 2, &library);
+    let chosen = dir.path().join("09.jpg");
+    let slot = engine.slots()[0].clone();
+    engine.set(&slot, &chosen).unwrap();
+    let mut library = library.clone();
+    library.remove(&chosen);
+    engine.refresh(&library);
+    assert_eq!(names(&engine)[0], "09", "the file still exists");
+
+    engine.forget(&chosen);
+    engine.refresh(&library);
+    assert!(!names(&engine).contains(&"09".into()));
+    assert_distinct(&engine);
+}

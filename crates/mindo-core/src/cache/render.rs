@@ -111,7 +111,11 @@ fn output_size((width, height): (u32, u32), target: Target) -> (u32, u32) {
     }
 }
 
-fn encode(image: &DynamicImage, target: Target, profile: Option<&[u8]>) -> Result<Vec<u8>, String> {
+pub(super) fn encode(
+    image: &DynamicImage,
+    target: Target,
+    profile: Option<&[u8]>,
+) -> Result<Vec<u8>, String> {
     let quality = match target {
         Target::Wallpaper { .. } => WALLPAPER_QUALITY,
         Target::Thumbnail { .. } => THUMBNAIL_QUALITY,
