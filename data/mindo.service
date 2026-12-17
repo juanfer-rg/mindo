@@ -1,0 +1,14 @@
+[Unit]
+Description=Mindo wallpaper changer
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.juanfer_rg.Mindo
+ExecStart=/usr/bin/mindo-service
+Restart=on-failure
+Slice=background.slice
+
+[Install]
+WantedBy=graphical-session.target

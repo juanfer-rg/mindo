@@ -5,9 +5,8 @@ a different wallpaper per workspace, per monitor, or per combination of both.
 It is written in Rust, with a small GNOME Shell extension that only draws, and is
 inspired by [Variety](https://github.com/varietywalls/variety).
 
-**Mindo is under development and cannot be used yet.** The core library is
-ready; the service, the `mindo` command, the extension and the wallpaper picker
-come next.
+**Mindo is under development.** It already works from the terminal. The wallpaper
+picker, the settings window and the packages come next.
 
 ## Modes
 
@@ -17,17 +16,83 @@ come next.
 | `monitor` | One per monitor, the same on every workspace | 2 |
 | `combined` | One per workspace and monitor | 6 |
 
-## Contents
+The wallpaper of a workspace belongs to its position: 1, 2, 3…
+
+Mindo needs GNOME Shell 50 for its extension. Without the extension, only the
+`monitor` mode works: Mindo joins one image per monitor into a single one, and
+puts your wallpaper back when it stops.
+
+## Installing from the source
+
+For your user only, without root:
+
+```bash
+scripts/install-user.sh
+```
+
+Log out and in again, so that GNOME Shell finds the extension. Then:
+
+```bash
+gnome-extensions enable mindo@juanfer-rg.github.io
+```
+
+```bash
+mindo folder add ~/Pictures
+```
+
+```bash
+mindo autostart on
+```
+
+`scripts/uninstall-user.sh` removes everything, and your wallpaper comes back.
+
+## Commands
+
+| Command | Action |
+|---|---|
+| `mindo next`, `mindo previous` | Change the wallpapers |
+| `mindo pause`, `mindo resume`, `mindo toggle` | Control the automatic changes. The pause is remembered |
+| `mindo interval 30s` | Set the time between changes: `30s`, `15m`, `2h`. At least 5 seconds |
+| `mindo mode combined` | Choose the mode: `workspace`, `monitor` or `combined` |
+| `mindo order sequential` | Choose the order: `random` or `sequential` |
+| `mindo set IMAGE --workspace 2 --monitor eDP-1` | Show an image until the next change. Without the options, everywhere |
+| `mindo folder add PATH` | Manage the folders: `add`, `remove` or `list` |
+| `mindo autostart on` | Start with the session, or not: `on` or `off` |
+| `mindo status` | Show the current state. Add `--json` for scripts |
+
+Any command that changes something starts the service if it is not running. To
+stop it, and go back to your wallpaper:
+
+```bash
+systemctl --user stop mindo.service
+```
+
+The time does not advance while the screen is locked or the computer is
+suspended. The lock screen keeps your own wallpaper.
+
+## How it works
+
+```
+mindo (command) ── D-Bus ── mindo-service ── D-Bus ── GNOME Shell extension
+```
+
+The service decides which image goes where, prepares it and then sleeps until the
+next event. The extension tells it which monitors and workspaces exist, and draws.
+New images replace the old ones only once they are loaded, and never in the middle
+of a workspace switch.
 
 | Path | What it is |
 |---|---|
 | `crates/mindo-core` | Modes, configuration, image selection and image cache, without any desktop dependency |
-| `prototype` | The GNOME Shell extension that proved the idea, with its tests |
+| `crates/mindo` | The service and the `mindo` command |
+| `extension` | The GNOME Shell extension |
+| `data` | The systemd unit and the D-Bus service file |
+| `tests/shell` | Tests of the extension in an isolated GNOME Shell: see its [README](tests/shell/README.md) |
 
 ## Building
 
 You need a recent stable Rust toolchain. There are no system libraries to
-install.
+install. The tests also need `dbus-daemon` and `gsettings`.
 
 ```bash
 cargo test
@@ -50,10 +115,11 @@ To keep the build files somewhere else, set `CARGO_TARGET_DIR`.
 | File | Contents |
 |---|---|
 | `~/.config/mindo/config.toml` | What you choose |
-| `~/.local/state/mindo/state.json` | What Mindo remembers: the current images and the position in the order |
+| `~/.local/state/mindo` | What Mindo remembers: the current images, the position in the order, and your wallpaper while the extension is missing |
 | `~/.cache/mindo` | Prepared images. It can be deleted at any time |
 
-The `XDG_*` variables are respected. All the settings, with their defaults:
+The `XDG_*` variables are respected. After editing the configuration by hand,
+restart the service. All the settings, with their defaults:
 
 ```toml
 mode = "workspace"      # workspace, monitor or combined
