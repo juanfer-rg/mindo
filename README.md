@@ -24,10 +24,11 @@ puts your wallpaper back when it stops.
 
 ## Installing from the source
 
-For your user only, without root:
+For the whole system, under `/usr/local`. The script builds Mindo as your user
+and asks for your password only to copy the files:
 
 ```bash
-scripts/install-user.sh
+scripts/install.sh
 ```
 
 Log out and in again, so that GNOME Shell finds the extension. Then:
@@ -44,7 +45,7 @@ mindo folder add ~/Pictures
 mindo autostart on
 ```
 
-`scripts/uninstall-user.sh` removes everything, and your wallpaper comes back.
+`scripts/uninstall.sh` removes everything, and your wallpaper comes back.
 
 ## Commands
 

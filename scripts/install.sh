@@ -1,0 +1,43 @@
+#!/bin/bash
+# Builds Mindo as the current user and installs it for the whole system under
+# /usr/local, asking for the sudo password. It does not start or enable
+# anything. scripts/uninstall.sh undoes it.
+#
+# PREFIX changes the place. With DESTDIR the files go to a staging folder,
+# without root and without touching the session.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+prefix=${PREFIX:-/usr/local}
+dest=${DESTDIR:-}
+extension=$prefix/share/gnome-shell/extensions/mindo@juanfer-rg.github.io
+
+if [[ $EUID -eq 0 && -z $dest ]]; then
+    echo "Run this script as your user: it calls sudo only to copy the files." >&2
+    exit 1
+fi
+
+cargo build --release --locked --manifest-path "$root/Cargo.toml"
+target=$(cargo metadata --manifest-path "$root/Cargo.toml" --no-deps --format-version 1 \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+
+staging=$(mktemp -d)
+trap 'rm -rf "$staging"' EXIT
+for file in mindo.service io.github.juanfer_rg.Mindo.service; do
+    sed "s|/usr/bin/|$prefix/bin/|" "$root/data/$file" > "$staging/$file"
+done
+
+# Every user must be able to open the folders.
+umask 022
+as_root=(sudo)
+[[ -n $dest ]] && as_root=()
+put() { "${as_root[@]}" install -D -m "$1" -t "$dest$2" "${@:3}"; }
+put 755 "$prefix/bin" "$target/release/mindo" "$target/release/mindo-service"
+put 644 "$prefix/lib/systemd/user" "$staging/mindo.service"
+put 644 "$prefix/share/dbus-1/services" "$staging/io.github.juanfer_rg.Mindo.service"
+put 644 "$extension" "$root"/extension/*
+[[ -n $dest ]] && exit
+
+systemctl --user daemon-reload
+gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.ReloadConfig > /dev/null
+echo "Installed. GNOME Shell finds the extension after logging out and in again."
