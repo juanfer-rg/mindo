@@ -1,0 +1,6 @@
+{
+  "uuid": "mindo-test-driver@juanfer-rg.github.io",
+  "name": "Mindo test driver",
+  "description": "Runs test code inside an isolated GNOME Shell. Never enable it in a real session.",
+  "shell-version": ["50"]
+}
