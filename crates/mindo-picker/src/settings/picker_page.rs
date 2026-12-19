@@ -162,6 +162,8 @@ impl PickerPage {
                     }
                     dialog.close();
                 }
+                // The one in use is not accepted, and another can be tried.
+                shortcut::Pressed::Accept if result.borrow().is_some() => {}
                 // The keys of the dialog itself, such as Tab.
                 shortcut::Pressed::Accept | shortcut::Pressed::Other => {
                     return glib::Propagation::Proceed;

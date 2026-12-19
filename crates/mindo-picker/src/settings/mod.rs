@@ -350,7 +350,8 @@ fn column(title: &str, children: &[&gtk::Widget]) -> gtk::Widget {
     for child in children {
         column.append(*child);
     }
-    let clamp = adw::Clamp::builder().maximum_size(860).child(&column).build();
+    let clamp =
+        adw::Clamp::builder().maximum_size(860).tightening_threshold(860).child(&column).build();
     gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .child(&clamp)

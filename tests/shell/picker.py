@@ -51,14 +51,18 @@ def open_picker():
     clear()
     start = js('const t = T.GLib.get_monotonic_time(); await T.press("Super_L", "w"); return t / 1000')
     elapsed = wait_for('complete') - start
-    # Keys pressed before would go to the window below.
-    until(lambda: any(window['focus'] for window in windows()), f'the focus in {windows()}')
-    # Meanwhile the Shell shows it at another size, and a click would miss.
-    until(lambda: js('return T.Main.wm._mapping.size === 0'), 'the opening animation ends')
+    wait_until_usable()
     return elapsed
 
 
+def wait_until_usable():
+    # Keys pressed before would go to the window below.
+    until(lambda: any(w['fullscreen'] and w['focus'] for w in windows()), f'the focus in {windows()}')
+    # Meanwhile the Shell shows it at another size, and a click would miss.
+    until(lambda: js('return T.Main.wm._mapping.size === 0'), 'the opening animation ends')
+
+
 def close_picker():
-    pid = windows()[0]['pid']
+    pid = next(window['pid'] for window in windows() if window['fullscreen'])
     js('await T.press("Escape")')
     until(lambda: not os.path.exists(f'/proc/{pid}'), 'the picker ends')
