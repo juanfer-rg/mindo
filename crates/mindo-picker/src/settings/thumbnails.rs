@@ -98,3 +98,8 @@ pub fn picture(width: i32) -> gtk::Picture {
         .valign(gtk::Align::Center)
         .build()
 }
+
+/// Keeps the widget from growing to the size of its image.
+pub fn framed(picture: &gtk::Picture, width: i32) -> adw::Clamp {
+    adw::Clamp::builder().maximum_size(width).tightening_threshold(width).child(picture).build()
+}

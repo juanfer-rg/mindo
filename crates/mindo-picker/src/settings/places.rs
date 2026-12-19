@@ -49,16 +49,17 @@ impl Places {
             .css_classes(["boxed-list"])
             .build();
         for wallpaper in &status.wallpapers {
-            let picture = thumbnails::picture(128);
-            picture.set_margin_top(8);
-            picture.set_margin_bottom(8);
+            let picture = thumbnails::picture(160);
             context.thumbnails.show(&picture, Path::new(&wallpaper.image));
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&title(wallpaper)))
                 .subtitle(glib::markup_escape_text(&describe(wallpaper.source.as_ref())))
                 .build();
             row.set_tooltip_text(Some(&file_name(&wallpaper.image)));
-            row.add_prefix(&picture);
+            let framed = thumbnails::framed(&picture, 160);
+            framed.set_margin_top(8);
+            framed.set_margin_bottom(8);
+            row.add_prefix(&framed);
             let button = menu_button(context, wallpaper, &status.favorites);
             button.set_icon_name("view-more-symbolic");
             button.set_valign(gtk::Align::Center);
@@ -91,7 +92,7 @@ impl Places {
                 .css_classes(["caption"])
                 .build();
             let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            card.append(&picture);
+            card.append(&thumbnails::framed(&picture, 200));
             card.append(&label);
             let button = menu_button(context, wallpaper, &status.favorites);
             button.set_child(Some(&card));
