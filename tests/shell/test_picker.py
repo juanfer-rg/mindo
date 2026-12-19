@@ -146,8 +146,9 @@ click((612, 942))               # the start of the slider
 check('mouse: the slider goes anywhere', central() == '01', central())
 js('T.device("POINTER_DEVICE").notify_absolute_motion(T.GLib.get_monotonic_time(), 960, 560); await T.sleep(60); await T.wheel(3)')
 check('mouse: the wheel moves one image per step', central() == '04', central())
-js('await T.wheel(-1)')
-check('mouse: and back', central() == '03', central())
+# GNOME may tell that the pointer is there when it has not moved since before opening.
+js('T.device("POINTER_DEVICE").notify_absolute_motion(T.GLib.get_monotonic_time(), 850, 162); await T.sleep(60); await T.wheel(-1)')
+check('mouse: and back, also over the header', central() == '03', central())
 click(PREVIOUS)
 check('mouse: clicking another card selects it', central() == '02', central())
 wanted, names = {}, iter(range(3, 9))

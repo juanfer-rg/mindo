@@ -284,6 +284,7 @@ impl Picker {
             _ => glib::Propagation::Proceed,
         });
         self.window.add_controller(keys);
+        self.window.add_controller(self.carousel.scroll_controller());
     }
 
     fn press(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> bool {

@@ -67,6 +67,26 @@ impl Carousel {
     pub fn receive(&self, loaded: Loaded) {
         self.imp().receive(loaded);
     }
+
+    /// For the whole window: GNOME may place a pointer that has not moved
+    /// since before the opening animation outside the carousel.
+    pub fn scroll_controller(&self) -> gtk::EventControllerScroll {
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        scroll.connect_scroll(glib::clone!(
+            #[weak(rename_to = widget)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |controller, dx, dy| {
+                let wheel = controller.unit() == gdk::ScrollUnit::Wheel;
+                let distance = if dx.abs() > dy.abs() { dx } else { dy };
+                let step = if wheel { 1.0 } else { imp::TOUCHPAD_STEP };
+                widget.imp().scroll(distance / step);
+                glib::Propagation::Stop
+            }
+        ));
+        scroll
+    }
 }
 
 mod imp {
@@ -90,7 +110,7 @@ mod imp {
     /// Where the centre of the cards is, from the top.
     const CENTRE: f64 = 0.50;
     /// Pixels of a touchpad that move one card.
-    const TOUCHPAD_STEP: f64 = 50.0;
+    pub const TOUCHPAD_STEP: f64 = 50.0;
 
     struct Card {
         /// `None` if the image cannot be read.
@@ -154,23 +174,6 @@ mod imp {
                 move |_, _, x, y| widget.imp().click(x, y)
             ));
             widget.add_controller(click);
-
-            let scroll =
-                gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
-            scroll.connect_scroll(glib::clone!(
-                #[weak]
-                widget,
-                #[upgrade_or]
-                glib::Propagation::Proceed,
-                move |controller, dx, dy| {
-                    let wheel = controller.unit() == gdk::ScrollUnit::Wheel;
-                    let distance = if dx.abs() > dy.abs() { dx } else { dy };
-                    let step = if wheel { 1.0 } else { TOUCHPAD_STEP };
-                    widget.imp().scroll(distance / step);
-                    glib::Propagation::Stop
-                }
-            ));
-            widget.add_controller(scroll);
         }
 
         fn dispose(&self) {
@@ -463,7 +466,7 @@ mod imp {
             glib::ControlFlow::Break
         }
 
-        fn scroll(&self, cards: f64) {
+        pub fn scroll(&self, cards: f64) {
             let total = self.scrolled.get() + cards;
             self.scrolled.set(total.fract());
             if total.abs() >= 1.0 {
