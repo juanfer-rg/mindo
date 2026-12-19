@@ -361,6 +361,22 @@ fn removed_images_are_replaced_but_an_empty_library_changes_nothing() {
 }
 
 #[test]
+fn a_chosen_image_repeated_on_display_survives_a_restart() {
+    let (_dir, library) = library(30);
+    let mut engine = engine(Mode::Monitor, Order::Random, 3, &library);
+    let [laptop_slot, external_slot] = [laptop(), external()]
+        .map(|info| Slot::Monitor { monitor: engine.monitor_at(&info.connector).unwrap().clone() });
+    let laptop_image = shown(&engine).into_iter().find(|(slot, _)| *slot == laptop_slot).unwrap().1;
+    engine.set(&external_slot, &laptop_image).unwrap();
+    let before = shown(&engine);
+    assert!(before.iter().all(|(_, image)| *image == laptop_image));
+
+    let mut restored = Engine::new(Mode::Monitor, Order::Random, engine.state().clone());
+    restored.set_layout(3, &[laptop(), external()], &library);
+    assert_eq!(shown(&restored), before);
+}
+
+#[test]
 fn state_survives_on_disk() {
     let (dir, library) = library(30);
     let path = dir.path().join("state/state.json");

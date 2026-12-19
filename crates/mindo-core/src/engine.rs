@@ -127,6 +127,7 @@ impl Engine {
         let previous = mem::replace(&mut self.live, slots.clone());
 
         let mut visible = HashSet::new();
+        let mut manual = HashSet::new();
         let mut undecided = Vec::new();
         for slot in slots {
             match self.state.assignments.get(&slot) {
@@ -135,14 +136,21 @@ impl Engine {
                         && (current.manual || previous.contains(&slot)) =>
                 {
                     visible.insert(current.image.clone());
+                    if current.manual {
+                        manual.insert(current.image.clone());
+                    }
                 }
                 _ => undecided.push(slot),
             }
         }
         // Slots that come back choose before the ones seen for the first time.
+        // One of them may keep an image the user also chose for another slot:
+        // that repetition was already on display, as after a restart.
         undecided.retain(|slot| {
             let current = self.state.assignments.get(slot).filter(|a| is_usable(a, library));
-            !current.is_some_and(|current| visible.insert(current.image.clone()))
+            !current.is_some_and(|current| {
+                visible.insert(current.image.clone()) || manual.remove(&current.image)
+            })
         });
         for slot in undecided {
             let unseen = |image: &Path| !visible.contains(image);
