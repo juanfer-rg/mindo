@@ -838,6 +838,7 @@ dependencies = [
  "gtk4",
  "image",
  "libadwaita",
+ "libc",
  "mindo",
  "mindo-core",
  "serde_json",

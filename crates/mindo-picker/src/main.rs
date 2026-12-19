@@ -34,6 +34,7 @@ pub struct Startup {
 
 fn main() -> glib::ExitCode {
     trace::start();
+    return_freed_images();
     // GTK takes a while to start, so the images are loaded meanwhile.
     let (loader, loaded) = Loader::new();
     let (sender, startup) = async_channel::bounded(1);
@@ -59,6 +60,13 @@ fn main() -> glib::ExitCode {
         }
     });
     app.run()
+}
+
+/// By default, glibc learns to keep large blocks for later, and after browsing
+/// many images most of the memory would be unused.
+fn return_freed_images() {
+    // SAFETY: it only changes a parameter of the allocator, before any thread.
+    unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024) };
 }
 
 fn prepare(loader: &Loader) -> Startup {

@@ -36,20 +36,21 @@ def move(script):
     """Interval between the frames that reached the screen, while moving."""
     clear()
     js(f'await T.sleep(50); {script} await T.sleep(900)', 180)
-    shown = [presented for _, presented in frames()]
-    # The pauses between animations do not count.
+    # Only the frames of the same animation: between two of them nothing moves.
     names = events()
-    ends = [at for at, name in names if name == 'animation ends']
     starts = [at for at, name in names if name == 'animation starts']
-    pauses = [(end, min((s for s in starts if s > end), default=float('inf'))) for end in ends]
-    steps = [b - a for a, b in zip(shown, shown[1:])
-             if not any(a < start and b > end for end, start in pauses)]
+    ends = [at for at, name in names if name == 'animation ends']
+    steps = []
+    for start, end in zip(starts, ends, strict=True):
+        shown = [presented for at, presented in frames() if start <= at <= end]
+        steps += [b - a for a, b in zip(shown, shown[1:])]
     late = [step for step in steps if step > 25]
     return (f'{len(steps)} frames, {1000 / statistics.mean(steps):.1f} per second, '
-            f'{len(late)} late ({100 * len(late) / len(steps):.2f} %), worst {max(steps):.0f} ms')
+            f'{len(late)} late ({100 * len(late) / len(steps):.2f} %), worst {max(steps):.0f} ms, {[round(step) for step in late[:8]]}')
 
 
-js('await T.sleep(1500); T.Main.overview.hide(); await T.sleep(800)')
+js('''await T.sleep(1500); T.Main.overview.hide(); await T.sleep(800);
+    T.device("POINTER_DEVICE").notify_absolute_motion(T.GLib.get_monotonic_time(), 900, 560)''')
 settle()
 times = []
 for _ in range(10):
