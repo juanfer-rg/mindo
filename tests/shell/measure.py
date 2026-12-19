@@ -2,23 +2,7 @@
 import json
 import time
 
-from common import OUT, SERVICE, cpu_seconds, js, memory, mindo, settle
-
-RECORD = '''const stop = T.record(); {} const r = stop();
-    return {{views: r.views, gaps: r.gaps}}'''
-
-
-def summary(data):
-    cpu = sorted(c for v in data['views'] for c in v['cpu'])
-    # Only the frames that follow another one of the same animation.
-    steps = [b - a for v in data['views']
-             for a, b, moving in zip(v['at'], v['at'][1:], v['moving']) if moving]
-    late = [s for s in steps if s > 25]        # 60 Hz is 16.7 ms
-    pick = lambda q: round(cpu[min(len(cpu) - 1, int(len(cpu) * q))], 1) if cpu else 0
-    return {'frames': len(cpu), 'late': len(late), 'late_%': round(100 * len(late) / max(1, len(steps)), 1),
-            'worst_step_ms': round(max(steps, default=0)), 'late_steps': [round(s) for s in late[:12]], 'cpu_ms_p50/p95/max': [pick(.5), pick(.95), pick(1)],
-            'stalls>16ms': sum(g > 16 for g in data['gaps']), 'worst_stall_ms': round(max(data['gaps'], default=0))}
-
+from common import OUT, RECORD, SERVICE, cpu_seconds, js, memory, mindo, settle, summary
 
 def switches():
     return summary(js(RECORD.format(
