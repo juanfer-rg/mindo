@@ -2,6 +2,7 @@
   "uuid": "mindo@juanfer-rg.github.io",
   "name": "Mindo",
   "description": "Draws a different wallpaper per workspace, per monitor, or per combination of both. It needs the Mindo service, which chooses the images. It stays active on the lock screen, without drawing on it, so that the wallpapers do not have to be loaded again after unlocking.",
+  "settings-schema": "org.gnome.shell.extensions.mindo",
   "shell-version": ["50"],
   "session-modes": ["user", "unlock-dialog"]
 }

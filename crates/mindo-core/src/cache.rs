@@ -295,6 +295,22 @@ impl Index {
     }
 }
 
+/// The prepared file, if there is one, without opening the cache: for programs
+/// that only read what the service prepares.
+pub fn find_prepared(
+    dir: &Path,
+    image: &Path,
+    target: Target,
+) -> Result<Option<PathBuf>, CacheError> {
+    let path = dir.join(Name::new(image, target)?.full);
+    Ok(path.is_file().then_some(path))
+}
+
+/// Prepares one image without keeping it. Returns a JPEG.
+pub fn render_once(image: &Path, target: Target) -> Result<Vec<u8>, CacheError> {
+    Ok(render::render(image, &[target])?.swap_remove(0))
+}
+
 /// `<path hash>-<target>-<stamp hash>.jpg`
 struct Name {
     prefix: String,

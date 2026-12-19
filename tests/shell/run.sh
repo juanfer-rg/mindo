@@ -10,6 +10,7 @@
 #   IMAGES is a folder made by make_images.py.
 # Environment:
 #   FOLDER      folder for the wallpapers   (default IMAGES/wallpapers)
+#   CACHE       folder with prepared images to copy, to start with them
 #   MINDO_BIN   folder with the programs    (default: the release build)
 #   MODE        initial mode                (default "combined")
 #   ORDER       order of the images         (default "sequential")
@@ -40,7 +41,14 @@ if [[ ${1:-} != --inside ]]; then
     run=$(mktemp -d /tmp/mindo-run.XXXXXX); chmod 700 "$run"
     s=$work/session
 
+    [[ -n ${CACHE:-} ]] && cp -r "$CACHE" "$s/cache/mindo"
+
     cp -r "$here/../../extension" "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io"
+    glib-compile-schemas "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io/schemas"
+    picker=io.github.juanfer_rg.Mindo.Picker
+    for file in "$s/services/$picker.service" "$s/data/applications/$picker.desktop"; do
+        sed "s|/usr/bin/|$(realpath "$MINDO_BIN")/|" "$here/../../data/${file##*/}" > "$file"
+    done
     for uuid in mindo-test-driver@juanfer-rg.github.io ${EXTENSIONS:-}; do
         for dir in ${EXTENSION_DIR:+"$EXTENSION_DIR"} "$here" "$HOME/.local/share/gnome-shell/extensions" /usr/share/gnome-shell/extensions; do
             if [[ -d $dir/$uuid ]]; then
@@ -122,6 +130,11 @@ for _ in $(seq 150); do
     kill -0 $shell || { tail -30 "$WORK/out/shell.log"; exit 1; }
     sleep 0.2
 done
+
+# For the programs that D-Bus starts.
+export WAYLAND_DISPLAY=wayland-0 GDK_BACKEND=wayland MINDO_PICKER_TRACE="$OUT/picker.trace"
+rm -f "$MINDO_PICKER_TRACE"
+dbus-update-activation-environment --all
 
 mindo-service 2> "$WORK/out/service.log" & export SERVICE_PID=$!
 for _ in $(seq 50); do mindo status >/dev/null 2>&1 && break; sleep 0.1; done

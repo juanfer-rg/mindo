@@ -298,6 +298,7 @@ impl Service {
                 "sequential" => self.edit_config(|config| config.order = Order::Sequential),
                 _ => Err(format!("unknown order \"{text}\": use random or sequential")),
             },
+            Command::SetPickerBlur(blur) => self.edit_config(|config| config.picker_blur = blur),
             Command::AddFolder(folder) => self.add_folder(Path::new(&folder)),
             Command::RemoveFolder(folder) => self.remove_folder(Path::new(&folder)),
             Command::GetStatus => {
@@ -466,6 +467,7 @@ impl Service {
             images: self.library.images().len(),
             wallpapers: wallpapers.collect(),
             warnings: self.warnings(),
+            picker_blur: self.config.picker_blur,
         }
     }
 

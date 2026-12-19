@@ -35,6 +35,7 @@ pub enum Command {
         workspace: Option<u32>,
         monitor: Option<String>,
     },
+    SetPickerBlur(bool),
     AddFolder(String),
     RemoveFolder(String),
     GetStatus,
@@ -115,6 +116,10 @@ impl Control {
             monitor: Some(monitor).filter(|monitor| !monitor.is_empty()),
         })
         .await
+    }
+
+    async fn set_picker_blur(&self, blur: bool) -> fdo::Result<()> {
+        self.order(Command::SetPickerBlur(blur)).await
     }
 
     async fn add_folder(&self, folder: String) -> fdo::Result<()> {

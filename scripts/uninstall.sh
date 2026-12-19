@@ -13,9 +13,11 @@ fi
 
 gnome-extensions disable "$uuid" 2> /dev/null || true
 systemctl --user disable --now mindo.service 2> /dev/null || true
-sudo rm -rf "$prefix/bin/mindo" "$prefix/bin/mindo-service" \
+sudo rm -rf "$prefix/bin/mindo" "$prefix/bin/mindo-service" "$prefix/bin/mindo-picker" \
     "$prefix/lib/systemd/user/mindo.service" \
     "$prefix/share/dbus-1/services/io.github.juanfer_rg.Mindo.service" \
+    "$prefix/share/dbus-1/services/io.github.juanfer_rg.Mindo.Picker.service" \
+    "$prefix/share/applications/io.github.juanfer_rg.Mindo.Picker.desktop" \
     "$prefix/share/gnome-shell/extensions/$uuid"
 systemctl --user daemon-reload
 

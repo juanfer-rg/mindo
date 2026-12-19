@@ -9,6 +9,9 @@ pub const OBJECT_PATH: &str = "/io/github/juanfer_rg/Mindo";
 pub const CONTROL_INTERFACE: &str = "io.github.juanfer_rg.Mindo";
 /// For the GNOME Shell extension.
 pub const SHELL_INTERFACE: &str = "io.github.juanfer_rg.Mindo.Shell";
+/// The wallpaper picker, as a D-Bus name and as an application.
+pub const PICKER_ID: &str = "io.github.juanfer_rg.Mindo.Picker";
+pub const PICKER_PATH: &str = "/io/github/juanfer_rg/Mindo/Picker";
 /// The systemd user unit.
 pub const UNIT: &str = "mindo.service";
 
@@ -26,6 +29,9 @@ pub struct Status {
     pub images: usize,
     pub wallpapers: Vec<Wallpaper>,
     pub warnings: Vec<String>,
+    /// Whether the picker blurs the preview behind the images.
+    #[serde(default)]
+    pub picker_blur: bool,
 }
 
 /// Who puts the wallpapers on the screen.

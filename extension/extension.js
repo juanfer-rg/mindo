@@ -4,6 +4,7 @@
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Picker} from './picker.js';
 import {Service} from './service.js';
 import {Wallpapers} from './wallpapers.js';
 
@@ -14,6 +15,8 @@ export default class MindoExtension extends Extension {
             onWallpapers: rows => this._wallpapers.show(rows),
             onLost: () => this._wallpapers.hide(),
         });
+
+        this._picker = new Picker(this.getSettings());
 
         const sendLayout = () => this._service.queueLayout();
         global.workspace_manager.connectObject(
@@ -28,6 +31,8 @@ export default class MindoExtension extends Extension {
         global.workspace_manager.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
         Main.sessionMode.disconnectObject(this);
+        this._picker.destroy();
+        this._picker = null;
         this._service.destroy();
         this._service = null;
         this._wallpapers.destroy();

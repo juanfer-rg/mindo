@@ -1,9 +1,11 @@
 //! The `mindo` command: a client of the service.
 
-use std::{path::PathBuf, process::ExitCode};
+use std::{collections::HashMap, env, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, Subcommand, ValueEnum};
-use mindo::{BUS_NAME, CONTROL_INTERFACE, Display, OBJECT_PATH, Status, UNIT};
+use mindo::{
+    BUS_NAME, CONTROL_INTERFACE, Display, OBJECT_PATH, PICKER_ID, PICKER_PATH, Status, UNIT,
+};
 use zbus::{Connection, DynamicType, Message, proxy};
 
 /// Change the wallpaper per workspace, per monitor, or per both.
@@ -50,6 +52,8 @@ enum Action {
     /// Manage the folders with images
     #[command(subcommand)]
     Folder(FolderAction),
+    /// Open the wallpaper picker
+    Picker,
     /// Start Mindo with the session, or stop doing it
     Autostart { state: Switch },
     /// Show the current state
@@ -128,6 +132,7 @@ async fn run(action: Action) -> Result<()> {
             return Ok(());
         }
         Action::Autostart { state } => return client.set_autostart(state).await,
+        Action::Picker => return client.open_picker().await,
 
         Action::Next => client.call("Next", &()).await?,
         Action::Previous => client.call("Previous", &()).await?,
@@ -196,6 +201,22 @@ impl Client {
         }
         Err(format!("the service is not running. Start it with: systemctl --user start {UNIT}")
             .into())
+    }
+
+    /// D-Bus starts it, or tells the one that is open to come to the front.
+    async fn open_picker(&self) -> Result<()> {
+        // What the desktop gave to this command to let a window have the focus.
+        let token = env::var("XDG_ACTIVATION_TOKEN").ok();
+        let data: HashMap<_, _> = token
+            .iter()
+            .map(|token| ("activation-token", zbus::Variant::from(token.as_str())))
+            .collect();
+        let interface = Some("org.freedesktop.Application");
+        self.bus
+            .call_method(Some(PICKER_ID), PICKER_PATH, interface, "Activate", &(data,))
+            .await
+            .map_err(|error| format!("cannot open the picker: {error}"))?;
+        Ok(())
     }
 
     async fn set_autostart(&self, state: Switch) -> Result<()> {

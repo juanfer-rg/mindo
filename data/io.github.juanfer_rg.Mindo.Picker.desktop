@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mindo
+Comment=Choose a wallpaper
+Exec=/usr/bin/mindo-picker
+Icon=preferences-desktop-wallpaper
+Categories=GNOME;GTK;Utility;
+Keywords=wallpaper;background;picker;
+DBusActivatable=true
+StartupNotify=true

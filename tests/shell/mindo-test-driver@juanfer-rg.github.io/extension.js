@@ -38,6 +38,47 @@ const T = {
         stream.close(null);
     },
 
+    // Input as if it came from a real keyboard and mouse.
+    device(type) {
+        T._devices ??= {};
+        T._devices[type] ??= Clutter.get_default_backend().get_default_seat()
+            .create_virtual_device(Clutter.InputDeviceType[type]);
+        return T._devices[type];
+    },
+
+    // Keys held together, such as ['Super_L', 'w'].
+    async press(...names) {
+        const keyboard = T.device('KEYBOARD_DEVICE');
+        const keys = names.map(name => Clutter[`KEY_${name}`]);
+        const notify = (key, state) =>
+            keyboard.notify_keyval(GLib.get_monotonic_time(), key, state);
+        keys.forEach(key => notify(key, Clutter.KeyState.PRESSED));
+        await T.sleep(15);
+        keys.reverse().forEach(key => notify(key, Clutter.KeyState.RELEASED));
+        await T.sleep(15);
+    },
+
+    async click(x, y) {
+        const pointer = T.device('POINTER_DEVICE');
+        pointer.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+        await T.sleep(60);
+        for (const state of [Clutter.ButtonState.PRESSED, Clutter.ButtonState.RELEASED]) {
+            pointer.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, state);
+            // eslint-disable-next-line no-await-in-loop
+            await T.sleep(40);
+        }
+    },
+
+    async wheel(steps) {
+        const direction = Clutter.ScrollDirection[steps > 0 ? 'DOWN' : 'UP'];
+        for (let i = 0; i < Math.abs(steps); i++) {
+            T.device('POINTER_DEVICE').notify_discrete_scroll(
+                GLib.get_monotonic_time(), direction, Clutter.ScrollSource.WHEEL);
+            // eslint-disable-next-line no-await-in-loop
+            await T.sleep(30);
+        }
+    },
+
     // Resolves once the Shell has laid out and painted one more real frame.
     frame: () => new Promise(resolve => {
         const id = global.stage.connect('after-update', () => {

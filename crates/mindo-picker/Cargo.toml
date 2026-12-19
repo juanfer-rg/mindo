@@ -1,0 +1,23 @@
+[package]
+name = "mindo-picker"
+description = "Wallpaper picker of Mindo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
+async-channel = "2.5"
+fast_image_resize = "6.2"
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+mindo = { path = "../mindo" }
+mindo-core = { path = "../mindo-core" }
+serde_json = "1"
+unicode-normalization = "0.1"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3"

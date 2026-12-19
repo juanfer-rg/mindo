@@ -26,6 +26,8 @@ pub struct Config {
     /// Absolute paths, or paths starting with `~/`.
     pub folders: Vec<PathBuf>,
     pub cache_limit_mib: u32,
+    /// Whether the picker blurs the preview behind the images.
+    pub picker_blur: bool,
 }
 
 impl Default for Config {
@@ -36,6 +38,7 @@ impl Default for Config {
             order: Order::default(),
             folders: Vec::new(),
             cache_limit_mib: 1024,
+            picker_blur: true,
         }
     }
 }
@@ -100,6 +103,7 @@ mod tests {
             order: Order::Sequential,
             folders: vec!["/pictures/a b".into(), "~/Pictures".into()],
             cache_limit_mib: 512,
+            picker_blur: false,
         };
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), config);

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.mindo" path="/org/gnome/shell/extensions/mindo/">
+    <key name="open-picker" type="as">
+      <default>['&lt;Super&gt;w']</default>
+      <summary>Open the wallpaper picker</summary>
+    </key>
+  </schema>
+</schemalist>
