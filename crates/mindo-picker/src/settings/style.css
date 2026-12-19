@@ -1,0 +1,18 @@
+.mode-card { padding: 16px; border-radius: 12px; font-weight: 700; }
+.mode-card, .mode-card:checked { background: @card_bg_color; box-shadow: 0 0 0 1px @card_shade_color; }
+.mode-card:hover { background: mix(@card_bg_color, currentColor, 0.05); }
+.mode-card:checked { box-shadow: inset 0 0 0 2px @accent_color; }
+.place { padding: 8px; border-radius: 14px; }
+.keycap {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: alpha(currentColor, 0.1);
+  font-weight: 600;
+}
+.over-image {
+  background: rgba(0, 0, 0, 0.55);
+  color: white;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}

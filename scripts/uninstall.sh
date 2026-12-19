@@ -17,7 +17,12 @@ sudo rm -rf "$prefix/bin/mindo" "$prefix/bin/mindo-service" "$prefix/bin/mindo-p
     "$prefix/lib/systemd/user/mindo.service" \
     "$prefix/share/dbus-1/services/io.github.juanfer_rg.Mindo.service" \
     "$prefix/share/dbus-1/services/io.github.juanfer_rg.Mindo.Picker.service" \
+    "$prefix/share/dbus-1/services/io.github.juanfer_rg.Mindo.Settings.service" \
     "$prefix/share/applications/io.github.juanfer_rg.Mindo.Picker.desktop" \
+    "$prefix/share/applications/io.github.juanfer_rg.Mindo.Settings.desktop" \
+    "$prefix/share/icons/hicolor/scalable/apps/io.github.juanfer_rg.Mindo.svg" \
+    "$prefix/share/icons/hicolor/symbolic/apps/io.github.juanfer_rg.Mindo-symbolic.svg" \
+    "$prefix/share/icons/hicolor/symbolic/apps/io.github.juanfer_rg.Mindo.heart-symbolic.svg" \
     "$prefix/share/gnome-shell/extensions/$uuid"
 systemctl --user daemon-reload
 

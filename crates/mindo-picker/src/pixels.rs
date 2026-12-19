@@ -2,6 +2,7 @@
 //! placing textures.
 
 use fast_image_resize::{PixelType, ResizeOptions, Resizer, images};
+use gtk::{gdk, glib, prelude::*};
 use image::RgbImage;
 
 /// The shape of every card, whatever the shape of the image: wallpapers are
@@ -18,6 +19,19 @@ pub struct Pixels {
     pub width: u32,
     pub height: u32,
     pub data: Vec<u8>,
+}
+
+impl Pixels {
+    pub fn into_texture(self) -> gdk::Texture {
+        gdk::MemoryTexture::new(
+            self.width as i32,
+            self.height as i32,
+            gdk::MemoryFormat::R8g8b8a8Premultiplied,
+            &glib::Bytes::from_owned(self.data),
+            self.width as usize * 4,
+        )
+        .upcast()
+    }
 }
 
 /// A card as large as the image allows, up to `width`.

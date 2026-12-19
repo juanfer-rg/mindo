@@ -26,5 +26,6 @@
 .picker .glass button.image-button { padding: 1px 5px; }
 .picker .glass button:hover { background: rgba(255, 255, 255, 0.14); }
 .picker .glass button:checked { background: white; color: #1a1a1c; }
+.picker .glass button:disabled { opacity: 0.5; }
 .picker .glass label.title { padding: 0 4px 0 12px; opacity: 0.8; }
 .picker scale trough { background: rgba(255, 255, 255, 0.25); }

@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=io.github.juanfer_rg.Mindo.Settings
+Exec=/usr/bin/mindo-picker --settings --gapplication-service

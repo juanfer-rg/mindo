@@ -16,6 +16,8 @@ pub const PICKER_PATH: &str = "/io/github/juanfer_rg/Mindo/Picker";
 pub const SETTINGS_ID: &str = "io.github.juanfer_rg.Mindo.Settings";
 pub const SETTINGS_PATH: &str = "/io/github/juanfer_rg/Mindo/Settings";
 pub const ICON: &str = "io.github.juanfer_rg.Mindo";
+/// The themes do not agree on one for the favorites.
+pub const HEART_ICON: &str = "io.github.juanfer_rg.Mindo.heart-symbolic";
 pub const EXTENSION: &str = "mindo@juanfer-rg.github.io";
 /// The systemd user unit.
 pub const UNIT: &str = "mindo.service";

@@ -1,5 +1,6 @@
-//! The wallpaper picker: a full screen carousel. It only takes memory while it
-//! is open, and everything it does goes through the service.
+//! The wallpaper picker, a full screen carousel, and with `--settings` the
+//! settings window. They only take memory while they are open, and everything
+//! they do goes through the service.
 
 mod bus;
 mod carousel;
@@ -8,6 +9,7 @@ mod loader;
 mod motion;
 mod pixels;
 mod search;
+mod settings;
 mod trace;
 mod window;
 
@@ -23,6 +25,9 @@ use destination::Destination;
 use loader::Loader;
 use search::Catalogue;
 
+/// All that the thumbnails have.
+const CARD_WIDTH: u32 = 512;
+
 /// What has to be known before showing the window.
 pub struct Startup {
     status: Result<Status, String>,
@@ -35,8 +40,11 @@ pub struct Startup {
 fn main() -> glib::ExitCode {
     trace::start();
     return_freed_images();
+    if std::env::args().any(|argument| argument == "--settings") {
+        return settings::run();
+    }
     // GTK takes a while to start, so the images are loaded meanwhile.
-    let (loader, loaded) = Loader::new();
+    let (loader, loaded) = Loader::new(CARD_WIDTH);
     let (sender, startup) = async_channel::bounded(1);
     let first_cards = loader.clone();
     thread::spawn(move || {

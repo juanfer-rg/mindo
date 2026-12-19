@@ -15,10 +15,16 @@ const INTERFACE = `<node><interface name="io.github.juanfer_rg.Mindo.Place">
     <arg type="u" direction="out" name="workspace"/>
     <arg type="s" direction="out" name="monitor"/>
   </method>
+  <method name="IsShortcutFree">
+    <arg type="s" direction="in" name="accelerator"/>
+    <arg type="b" direction="out" name="free"/>
+  </method>
 </interface></node>`;
 
 export class Picker {
     constructor(settings) {
+        this._settings = settings;
+        // It follows the changes of the setting, which may be empty.
         Main.wm.addKeybinding(SHORTCUT, settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
@@ -39,6 +45,25 @@ export class Picker {
             app.activate();
         else
             console.warn(`Mindo: ${APP_ID} is not installed`);
+    }
+
+    // Such as Super+W, or nothing.
+    shortcutLabel() {
+        const [shortcut] = this._settings.get_strv(SHORTCUT);
+        const names = {Control: 'Ctrl', Primary: 'Ctrl', Mod1: 'Alt', Mod4: 'Super'};
+        const parts = (shortcut ?? '').split(/[<>]/).filter(part => part);
+        const key = parts.pop() ?? '';
+        return [...parts.map(name => names[name] ?? name),
+            key.charAt(0).toUpperCase() + key.slice(1)].join('+');
+    }
+
+    // For the settings window: the Shell does not give a shortcut twice.
+    IsShortcutFree(accelerator) {
+        const action = global.display.grab_accelerator(accelerator, Meta.KeyBindingFlags.NONE);
+        if (action === Meta.KeyBindingAction.NONE)
+            return false;
+        global.display.ungrab_accelerator(action);
+        return true;
     }
 
     // The workspace, from 1, and the connector of the monitor in use.

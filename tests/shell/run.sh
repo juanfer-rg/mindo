@@ -45,8 +45,13 @@ if [[ ${1:-} != --inside ]]; then
 
     cp -r "$here/../../extension" "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io"
     glib-compile-schemas "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io/schemas"
-    picker=io.github.juanfer_rg.Mindo.Picker
-    for file in "$s/services/$picker.service" "$s/data/applications/$picker.desktop"; do
+    id=io.github.juanfer_rg.Mindo
+    icons=$s/data/icons/hicolor
+    mkdir -p "$icons"/{scalable,symbolic}/apps
+    cp "$here/../../data/icons/$id.svg" "$icons/scalable/apps/"
+    cp "$here/../../extension/icons/$id-symbolic.svg" "$here/../../data/icons/$id.heart-symbolic.svg" \
+        "$icons/symbolic/apps/"
+    for file in "$s/services/$id".{Picker,Settings}.service "$s/data/applications/$id".{Picker,Settings}.desktop; do
         sed "s|/usr/bin/|$(realpath "$MINDO_BIN")/|" "$here/../../data/${file##*/}" > "$file"
     done
     for uuid in mindo-test-driver@juanfer-rg.github.io ${EXTENSIONS:-}; do

@@ -13,6 +13,20 @@ const INTERFACE = 'io.github.juanfer_rg.Mindo.Shell';
 // Time the service has to come back before the system wallpaper returns.
 const RESTART_GRACE_SECONDS = 5;
 
+// Asks the service for something, as the mindo command does.
+export function control(method, parameters, flags = Gio.DBusCallFlags.NONE) {
+    return new Promise((resolve, reject) => {
+        Gio.DBus.session.call(NAME, PATH, NAME, method, parameters, null, flags, -1, null,
+            (connection, result) => {
+                try {
+                    resolve(connection.call_finish(result).recursiveUnpack());
+                } catch (e) {
+                    reject(e);
+                }
+            });
+    });
+}
+
 export class Service {
     // onWallpapers receives [workspace from 1, connector, file] for every
     // combination. onLost is called when the service is gone for good.

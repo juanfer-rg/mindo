@@ -7,7 +7,6 @@ use gtk::{gdk, glib, graphene, gsk, prelude::*};
 
 use crate::{
     loader::{Loaded, Loader},
-    pixels::Pixels,
     search::Catalogue,
 };
 
@@ -68,17 +67,6 @@ impl Carousel {
     pub fn receive(&self, loaded: Loaded) {
         self.imp().receive(loaded);
     }
-}
-
-fn texture(pixels: Pixels) -> gdk::Texture {
-    gdk::MemoryTexture::new(
-        pixels.width as i32,
-        pixels.height as i32,
-        gdk::MemoryFormat::R8g8b8a8Premultiplied,
-        &glib::Bytes::from_owned(pixels.data),
-        pixels.width as usize * 4,
-    )
-    .upcast()
 }
 
 mod imp {
@@ -263,7 +251,7 @@ mod imp {
             self.catalogue.replace(catalogue);
             self.loader.replace(Some(loader));
             self.blur.set(blur);
-            self.placeholder.replace(Some(texture(pixels::placeholder())));
+            self.placeholder.replace(Some(pixels::placeholder().into_texture()));
         }
 
         pub fn show_only(&self, images: Vec<usize>, selected: usize) {
@@ -302,7 +290,8 @@ mod imp {
                     if self.cards.borrow().contains_key(&image) {
                         return;
                     }
-                    let textures = pixels.map(|p| (texture(p.card), texture(p.blurred)));
+                    let textures =
+                        pixels.map(|p| (p.card.into_texture(), p.blurred.into_texture()));
                     self.cards.borrow_mut().insert(image, Card { textures });
                 }
                 Loaded::Detail { image, pixels } => {
@@ -312,8 +301,8 @@ mod imp {
                     }
                     self.detail.replace(pixels.map(|pixels| Detail {
                         image,
-                        card: texture(pixels.card),
-                        full: texture(pixels.full),
+                        card: pixels.card.into_texture(),
+                        full: pixels.full.into_texture(),
                     }));
                 }
             }

@@ -67,12 +67,13 @@ pub struct Loader {
 }
 
 impl Loader {
-    pub fn new() -> (Self, async_channel::Receiver<Loaded>) {
+    /// The cards are never wider than that, in pixels.
+    pub fn new(card_width: u32) -> (Self, async_channel::Receiver<Loaded>) {
         let (sender, receiver) = async_channel::unbounded();
         let loader = Self { shared: Arc::default() };
         for _ in 0..THREADS {
             let (loader, sender) = (loader.clone(), sender.clone());
-            thread::spawn(move || loader.work(&sender));
+            thread::spawn(move || loader.work(card_width, &sender));
         }
         (loader, receiver)
     }
@@ -94,14 +95,14 @@ impl Loader {
         self.shared.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn work(&self, results: &async_channel::Sender<Loaded>) {
+    fn work(&self, card_width: u32, results: &async_channel::Sender<Loaded>) {
         let cache = files::cache_dir().unwrap_or_default();
         let mut queue = self.queue();
         loop {
             let result = if let Some(image) = queue.next_card() {
                 queue.loading.insert(image.clone());
                 drop(queue);
-                let pixels = load_card(&cache, &image);
+                let pixels = load_card(&cache, &image, card_width);
                 queue = self.queue();
                 queue.loading.remove(&image);
                 Loaded::Card { image, pixels }
@@ -134,9 +135,9 @@ impl Queue {
     }
 }
 
-fn load_card(cache: &Path, image: &Path) -> Option<CardPixels> {
+fn load_card(cache: &Path, image: &Path, width: u32) -> Option<CardPixels> {
     let thumbnail = load(cache, image, THUMBNAIL)?;
-    let card = pixels::card(&thumbnail, thumbnail.width())?;
+    let card = pixels::card(&thumbnail, width)?;
     Some(CardPixels { card, blurred: pixels::blurred(&thumbnail)? })
 }
 
@@ -170,7 +171,7 @@ mod tests {
         RgbImage::new(800, 450).save(&good).unwrap();
         fs::write(&bad, "nothing").unwrap();
 
-        let (loader, results) = Loader::new();
+        let (loader, results) = Loader::new(512);
         loader.request_cards(vec![good.clone(), bad.clone()]);
         let mut found = Vec::new();
         for _ in 0..2 {

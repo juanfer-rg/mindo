@@ -42,6 +42,7 @@ struct Picker {
     apply: gtk::Button,
     pause: gtk::Button,
     blur: gtk::ToggleButton,
+    favorite: gtk::ToggleButton,
     destinations: gtk::Box,
     hints: gtk::Label,
 
@@ -155,6 +156,12 @@ impl Picker {
             .active(blurred)
             .css_classes(["flat"])
             .build();
+        let favorite = gtk::ToggleButton::builder()
+            .icon_name(mindo::HEART_ICON)
+            .tooltip_text("Favorite (Ctrl+D)")
+            .focusable(false)
+            .css_classes(["flat"])
+            .build();
         let close = button("window-close-symbolic");
         close.set_tooltip_text(Some("Close (Esc)"));
         close.set_action_name(Some("window.close"));
@@ -164,6 +171,7 @@ impl Picker {
         corner.set_valign(gtk::Align::Start);
         corner.set_margin_top(28);
         corner.set_margin_end(28);
+        corner.append(&favorite);
         corner.append(&blur);
         corner.append(&pause);
         corner.append(&close);
@@ -237,6 +245,7 @@ impl Picker {
             apply,
             pause,
             blur,
+            favorite,
             destinations,
             hints,
             status: RefCell::default(),
@@ -264,6 +273,8 @@ impl Picker {
         self.pause.connect_clicked(move |_| action());
         let action = with(Self::save_blur);
         self.blur.connect_toggled(move |_| action());
+        let action = with(Self::toggle_favorite);
+        self.favorite.connect_clicked(move |_| action());
         let action = with(Self::filter);
         self.search.connect_changed(move |_| action());
 
@@ -290,6 +301,7 @@ impl Picker {
         if modifiers.contains(gdk::ModifierType::CONTROL_MASK) {
             match key.to_lower() {
                 gdk::Key::p => self.toggle_pause(),
+                gdk::Key::d => self.toggle_favorite(),
                 gdk::Key::b => self.blur.set_active(!self.blur.is_active()),
                 _ => return false,
             }
@@ -334,11 +346,13 @@ impl Picker {
     fn update_caption(&self) {
         let image = self.carousel.selected_image().map(|i| self.catalogue.images()[i].as_path());
         self.apply.set_sensitive(image.is_some() && !self.applying.get());
+        self.favorite.set_sensitive(image.is_some());
+        self.favorite.set_active(image.is_some_and(|image| self.is_favorite(image)));
         let Some(image) = image else {
             let empty = self.catalogue.images().is_empty();
             self.name.set_label(if empty { "No images yet" } else { "No images match" });
             self.detail.set_label(if empty {
-                "Add a folder with: mindo folder add PATH"
+                "Add a folder in the settings of Mindo"
             } else {
                 "Try other words from the file name"
             });
@@ -422,6 +436,27 @@ impl Picker {
         });
     }
 
+    fn is_favorite(&self, image: &Path) -> bool {
+        let status = self.status.borrow();
+        status.iter().flat_map(|status| &status.favorites).any(|known| Path::new(known) == image)
+    }
+
+    fn toggle_favorite(self: &Rc<Self>) {
+        let Some(image) = self.carousel.selected_image() else { return };
+        let image = &self.catalogue.images()[image];
+        let favorite = !self.is_favorite(image);
+        let arguments = (image.to_string_lossy().as_ref(), favorite).to_variant();
+        let this = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            match bus::call("SetFavorite", Some(arguments)).await {
+                Ok(()) if favorite => this.say("Added to the favorites"),
+                Ok(()) => this.say("Removed from the favorites"),
+                Err(error) => this.say(&error),
+            }
+            this.refresh().await;
+        });
+    }
+
     fn save_blur(self: &Rc<Self>) {
         let blur = self.blur.is_active();
         self.carousel.set_blur(blur);
@@ -469,7 +504,13 @@ impl Picker {
         if destination.monitors.len() > 1 {
             hints.push("Tab monitor");
         }
-        hints.extend(["Enter apply", "Ctrl+P pause", "Ctrl+B blur", "Esc close"]);
+        hints.extend([
+            "Enter apply",
+            "Ctrl+P pause",
+            "Ctrl+B blur",
+            "Ctrl+D favorite",
+            "Esc close",
+        ]);
         self.hints.set_label(&hints.join("      "));
         let options = destination.workspaces.iter().map(|w| (w.to_string(), Some(*w)));
         self.add_group("Workspace", options, &destination.workspace, |d, w| d.workspace = w);

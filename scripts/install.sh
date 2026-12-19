@@ -24,8 +24,8 @@ target=$(cargo metadata --no-deps --format-version 1 \
 
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
-picker=io.github.juanfer_rg.Mindo.Picker
-for file in mindo.service io.github.juanfer_rg.Mindo.service $picker.service $picker.desktop; do
+id=io.github.juanfer_rg.Mindo
+for file in mindo.service $id.service $id.{Picker,Settings}.{service,desktop}; do
     sed "s|/usr/bin/|$prefix/bin/|" "$root/data/$file" > "$staging/$file"
 done
 
@@ -39,10 +39,15 @@ put() { "${as_root[@]}" install -D -m "$1" -t "$dest$2" "${@:3}"; }
 put 755 "$prefix/bin" "$target/release/mindo" "$target/release/mindo-service" \
     "$target/release/mindo-picker"
 put 644 "$prefix/lib/systemd/user" "$staging/mindo.service"
-put 644 "$prefix/share/dbus-1/services" "$staging/io.github.juanfer_rg.Mindo.service" \
-    "$staging/$picker.service"
-put 644 "$prefix/share/applications" "$staging/$picker.desktop"
+put 644 "$prefix/share/dbus-1/services" "$staging/$id.service" \
+    "$staging/$id.Picker.service" "$staging/$id.Settings.service"
+put 644 "$prefix/share/applications" "$staging/$id.Picker.desktop" \
+    "$staging/$id.Settings.desktop"
+put 644 "$prefix/share/icons/hicolor/scalable/apps" "$root/data/icons/$id.svg"
+put 644 "$prefix/share/icons/hicolor/symbolic/apps" \
+    "$root/extension/icons/$id-symbolic.svg" "$root/data/icons/$id.heart-symbolic.svg"
 put 644 "$extension" "$root"/extension/*.js*
+put 644 "$extension/icons" "$root"/extension/icons/*.svg
 put 644 "$extension/schemas" "$root"/extension/schemas/*.xml "$staging/gschemas.compiled"
 [[ -n $dest ]] && exit
 
