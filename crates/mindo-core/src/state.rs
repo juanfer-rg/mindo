@@ -21,10 +21,20 @@ pub struct State {
     pub(crate) seed: u64,
     /// The last image handed out, in either order.
     pub(crate) cursor: Option<PathBuf>,
+    /// The same two, for each source other than the general folders.
+    pub(crate) positions: BTreeMap<String, Position>,
+    /// Shown before, in any slot and without repeating: the latest first.
+    pub(crate) recent: Vec<PathBuf>,
     pub(crate) monitors: MonitorRegistry,
     /// Includes slots that do not exist now, in every mode.
     #[serde(serialize_with = "serialize_list", deserialize_with = "deserialize_list")]
     pub(crate) assignments: BTreeMap<Slot, Assignment>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Position {
+    pub seed: u64,
+    pub cursor: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

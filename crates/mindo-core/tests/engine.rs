@@ -1,10 +1,10 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
 
-use mindo_core::{Engine, Library, Mode, MonitorInfo, Order, Slot, State, Target};
+use mindo_core::{Engine, Library, Mode, MonitorInfo, Order, Slot, Source, State, Target};
 use tempfile::TempDir;
 
 /// A folder with empty files called 01.jpg, 02.jpg…
@@ -447,4 +447,160 @@ fn a_forgotten_image_is_replaced_even_if_the_user_chose_it() {
     engine.refresh(&library);
     assert!(!names(&engine).contains(&"09".into()));
     assert_distinct(&engine);
+}
+
+// --- Sources ---
+
+fn file(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "").unwrap();
+    path
+}
+
+/// 20 general images, 3 in another folder and a favorite apart.
+struct Sources {
+    general: TempDir,
+    other: TempDir,
+    favorites: Vec<PathBuf>,
+}
+
+impl Sources {
+    fn new() -> Self {
+        let (general, _) = library(20);
+        let other = tempfile::tempdir().unwrap();
+        for name in ["a/x.jpg", "a/y.jpg", "a/z.jpg"] {
+            file(other.path(), name);
+        }
+        let favorites = vec![file(other.path(), "fav.jpg")];
+        Self { general, other, favorites }
+    }
+
+    fn folder(&self) -> Source {
+        Source::Folder(self.other.path().join("a"))
+    }
+
+    fn library(&self, sources: &BTreeMap<Slot, Source>) -> Library {
+        Library::scan_with(&[self.general.path().into()], sources.values(), &self.favorites)
+    }
+}
+
+fn workspace(workspace: u32) -> Slot {
+    Slot::Workspace { workspace }
+}
+
+#[test]
+fn a_fixed_image_stays_while_the_others_change() {
+    let files = Sources::new();
+    let fixed = files.other.path().join("a/x.jpg");
+    let sources = BTreeMap::from([(workspace(2), Source::Image(fixed.clone()))]);
+    let library = files.library(&sources);
+    let mut engine = engine(Mode::Workspace, Order::Sequential, 3, &library);
+    engine.set_sources(sources, &library);
+    assert_eq!(names(&engine), ["01", "x", "03"]);
+    engine.next(&library);
+    // Without skipping any of the general images.
+    assert_eq!(names(&engine), ["04", "x", "05"]);
+    assert_eq!(engine.upcoming(&library)[1].1, fixed);
+    engine.previous(&library);
+    assert_eq!(names(&engine), ["01", "x", "03"]);
+
+    // An image from the picker only lasts until the next change.
+    engine.set(&workspace(2), &files.favorites[0]).unwrap();
+    assert_eq!(names(&engine), ["01", "fav", "03"]);
+    engine.next(&library);
+    assert_eq!(names(&engine)[1], "x");
+
+    // Free again: it changes with the rest.
+    engine.set_sources(BTreeMap::new(), &files.library(&BTreeMap::new()));
+    engine.next(&library);
+    assert_ne!(names(&engine)[1], "x");
+}
+
+#[test]
+fn a_folder_only_feeds_its_slot_and_keeps_its_position() {
+    let files = Sources::new();
+    let sources = BTreeMap::from([(workspace(1), files.folder())]);
+    let library = files.library(&sources);
+    let mut engine = engine(Mode::Workspace, Order::Sequential, 2, &library);
+    engine.set_sources(sources.clone(), &library);
+    assert_eq!(names(&engine), ["x", "02"]);
+    for expected in [["y", "03"], ["z", "04"]] {
+        engine.next(&library);
+        assert_eq!(names(&engine), expected);
+    }
+
+    let text = serde_json::to_string(engine.state()).unwrap();
+    let state: State = serde_json::from_str(&text).unwrap();
+    let mut again = Engine::new(Mode::Workspace, Order::Sequential, state);
+    again.set_sources(sources, &library);
+    again.set_layout(2, &[laptop()], &library);
+    assert_eq!(names(&again), ["z", "04"]);
+    again.next(&library);
+    assert_eq!(names(&again), ["x", "05"]);
+}
+
+#[test]
+fn a_source_without_images_uses_the_general_folders() {
+    let mut files = Sources::new();
+    let sources = BTreeMap::from([(workspace(1), Source::Favorites)]);
+    let mut library = files.library(&sources);
+    let mut engine = engine(Mode::Workspace, Order::Sequential, 2, &library);
+    engine.set_sources(sources.clone(), &library);
+    assert_eq!(names(&engine)[0], "fav");
+
+    // Damaged: nothing tries to show it again.
+    library.remove(&files.favorites[0]);
+    engine.forget(&files.favorites[0]);
+    engine.refresh(&library);
+    assert_eq!(names(&engine), ["03", "02"]);
+    files.favorites = vec![files.other.path().join("a/y.jpg")];
+    let library = files.library(&sources);
+    engine.refresh(&library);
+    engine.next(&library);
+    assert_eq!(names(&engine)[0], "y");
+}
+
+#[test]
+fn each_mode_has_its_own_sources() {
+    let files = Sources::new();
+    let sources = BTreeMap::from([(workspace(1), files.folder())]);
+    let library = files.library(&sources);
+    let mut engine = engine(Mode::Workspace, Order::Sequential, 2, &library);
+    engine.set_sources(sources, &library);
+    engine.set_mode(Mode::Monitor, &library);
+    assert!(names(&engine).iter().all(|name| name != "x"));
+    engine.set_mode(Mode::Workspace, &library);
+    assert_eq!(names(&engine)[0], "x");
+}
+
+#[test]
+fn recent_images_do_not_repeat_and_the_latest_is_first() {
+    let (dir, library) = library(8);
+    let mut engine = engine(Mode::Workspace, Order::Sequential, 2, &library);
+    engine.next(&library);
+    let recent = |engine: &Engine| -> Vec<String> {
+        let name = |image: &PathBuf| image.file_stem().unwrap().to_str().unwrap().to_owned();
+        engine.recent().iter().map(name).collect()
+    };
+    assert_eq!(recent(&engine), ["03", "04", "01", "02"]);
+    engine.set(&workspace(1), &dir.path().join("01.jpg")).unwrap();
+    assert_eq!(recent(&engine), ["01", "03", "04", "02"]);
+    let _ = engine.upcoming(&library);
+    assert_eq!(recent(&engine).len(), 4);
+}
+
+#[test]
+fn a_chosen_image_also_ends_after_going_back() {
+    let (dir, library) = library(12);
+    let mut engine = engine(Mode::Workspace, Order::Sequential, 2, &library);
+    engine.next(&library);
+    engine.previous(&library);
+    engine.set(&workspace(1), &dir.path().join("10.jpg")).unwrap();
+    engine.next(&library);
+    assert_eq!(names(&engine)[1], "04");
+    assert_ne!(names(&engine)[0], "10");
+    assert_distinct(&engine);
+    engine.previous(&library);
+    assert_eq!(names(&engine), ["10", "02"]);
 }

@@ -9,7 +9,9 @@ pub mod interval;
 pub mod library;
 pub mod monitor;
 pub mod slot;
+pub mod source;
 pub mod state;
+pub mod variety;
 
 pub use cache::{Cache, CacheError, Target};
 pub use config::{Config, Order};
@@ -18,4 +20,5 @@ pub use interval::Interval;
 pub use library::Library;
 pub use monitor::{MonitorId, MonitorInfo};
 pub use slot::{Mode, Slot};
+pub use source::{Place, Source};
 pub use state::State;

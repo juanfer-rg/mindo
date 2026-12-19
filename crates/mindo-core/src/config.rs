@@ -6,6 +6,7 @@ use crate::{
     files::{self, FileError},
     interval::Interval,
     slot::Mode,
+    source::{Place, is_complete},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +29,11 @@ pub struct Config {
     pub cache_limit_mib: u32,
     /// Whether the picker blurs the preview behind the images.
     pub picker_blur: bool,
+    /// Images the user likes. They stay where they are.
+    pub favorites: Vec<PathBuf>,
+    /// What does not use the general folders. Last, because TOML writes the
+    /// tables after the values.
+    pub places: Vec<Place>,
 }
 
 impl Default for Config {
@@ -39,6 +45,8 @@ impl Default for Config {
             folders: Vec::new(),
             cache_limit_mib: 1024,
             picker_blur: true,
+            favorites: Vec::new(),
+            places: Vec::new(),
         }
     }
 }
@@ -69,7 +77,7 @@ impl Config {
 
     fn validate(&self) -> Result<(), String> {
         for folder in &self.folders {
-            if !folder.is_absolute() && !folder.starts_with("~") {
+            if !is_complete(folder) {
                 return Err(format!("folder \"{}\" must be an absolute path", folder.display()));
             }
         }
@@ -85,6 +93,7 @@ mod tests {
     use std::fs;
 
     use super::*;
+    use crate::{MonitorId, Slot, Source};
 
     #[test]
     fn missing_file_gives_the_defaults() {
@@ -97,6 +106,7 @@ mod tests {
     fn round_trip_leaves_no_temporary_files() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mindo/config.toml");
+        let monitor: MonitorId = serde_json::from_str("\"ACM:Panel@eDP-1\"").unwrap();
         let mut config = Config {
             mode: Mode::Combined,
             interval: "30s".parse().unwrap(),
@@ -104,6 +114,18 @@ mod tests {
             folders: vec!["/pictures/a b".into(), "~/Pictures".into()],
             cache_limit_mib: 512,
             picker_blur: false,
+            favorites: vec!["/pictures/one.jpg".into()],
+            places: vec![
+                Place {
+                    slot: Slot::Workspace { workspace: 2 },
+                    source: Source::Folder("~/Pictures/a".into()),
+                },
+                Place {
+                    slot: Slot::Combined { workspace: 1, monitor: monitor.clone() },
+                    source: Source::Image("/pictures/one.jpg".into()),
+                },
+                Place { slot: Slot::Monitor { monitor }, source: Source::Favorites },
+            ],
         };
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), config);
@@ -125,6 +147,9 @@ mod tests {
             ("intervall = \"30s\"", "intervall"),
             ("folders = [\"pictures\"]", "absolute"),
             ("cache_limit_mib = 1", "at least 64"),
+            ("[[places]]\nfavorites = true", "needs a workspace"),
+            ("[[places]]\nworkspace = 1", "needs an image"),
+            ("[[places]]\nworkspace = 1\nfolder = \"a\"", "absolute"),
         ] {
             fs::write(&path, text).unwrap();
             let error = Config::load(&path).unwrap_err().to_string();

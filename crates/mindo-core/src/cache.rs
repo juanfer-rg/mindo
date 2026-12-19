@@ -169,7 +169,7 @@ impl Cache {
         if !library.problems().is_empty() {
             return;
         }
-        let known: HashSet<_> = library.images().iter().map(|image| path_hash(image)).collect();
+        let known: HashSet<_> = library.every_image().map(|image| path_hash(image)).collect();
         self.remove_where(&mut self.lock(), |name| !known.contains(&name[..16]));
     }
 

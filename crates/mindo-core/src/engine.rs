@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     hash::{BuildHasher, DefaultHasher, Hash, Hasher, RandomState},
     mem,
     path::{Path, PathBuf},
@@ -8,13 +8,15 @@ use std::{
 use crate::{
     cache::Target,
     config::Order,
-    library::Library,
+    library::{Library, is_in},
     monitor::{MonitorId, MonitorInfo},
     slot::{Mode, Slot},
-    state::{Assignment, State},
+    source::Source,
+    state::{Assignment, Position, State},
 };
 
 const HISTORY_LENGTH: usize = 50;
+const RECENT_LENGTH: usize = 60;
 
 /// Decides which image goes in each slot.
 ///
@@ -30,6 +32,10 @@ pub struct Engine {
     /// The slots that exist now in the current mode.
     live: Vec<Slot>,
     history: HashMap<Slot, History>,
+    /// Slots that do not use the general folders, in every mode.
+    sources: BTreeMap<Slot, Source>,
+    /// The images already in the list of recent ones.
+    noted: HashSet<PathBuf>,
 }
 
 /// The image of one monitor while one workspace is active.
@@ -77,6 +83,8 @@ impl Engine {
             monitors: Vec::new(),
             live: Vec::new(),
             history: HashMap::new(),
+            sources: BTreeMap::new(),
+            noted: HashSet::new(),
         }
     }
 
@@ -94,6 +102,39 @@ impl Engine {
 
     pub fn set_order(&mut self, order: Order) {
         self.order = order;
+    }
+
+    pub fn sources(&self) -> &BTreeMap<Slot, Source> {
+        &self.sources
+    }
+
+    /// The images shown before, the latest first.
+    pub fn recent(&self) -> &[PathBuf] {
+        &self.state.recent
+    }
+
+    /// Slots whose source changes start using it now. The library must have
+    /// been read with these sources.
+    pub fn set_sources(&mut self, sources: BTreeMap<Slot, Source>, library: &Library) {
+        let old = mem::replace(&mut self.sources, sources);
+        for (slot, source) in &self.sources {
+            if old.get(slot) == Some(source) {
+                continue;
+            }
+            // What was shown before does not belong to the new source.
+            self.history.remove(slot);
+            let pool = library.pool(Some(source));
+            if let Some(current) = self.state.assignments.get_mut(slot) {
+                if is_in(pool, &current.image) {
+                    current.manual = false;
+                } else if !pool.is_empty() {
+                    self.state.assignments.remove(slot);
+                }
+            }
+        }
+        let used: HashSet<_> = self.sources.values().filter_map(position_key).collect();
+        self.state.positions.retain(|key, _| used.contains(key));
+        self.refresh(library);
     }
 
     /// Switches to the assignments of another mode, as they were left.
@@ -132,7 +173,7 @@ impl Engine {
         for slot in slots {
             match self.state.assignments.get(&slot) {
                 Some(current)
-                    if is_usable(current, library)
+                    if self.is_usable(&slot, current, library)
                         && (current.manual || previous.contains(&slot)) =>
                 {
                     visible.insert(current.image.clone());
@@ -147,14 +188,17 @@ impl Engine {
         // One of them may keep an image the user also chose for another slot:
         // that repetition was already on display, as after a restart.
         undecided.retain(|slot| {
-            let current = self.state.assignments.get(slot).filter(|a| is_usable(a, library));
+            let current = self.state.assignments.get(slot);
+            let current = current.filter(|a| self.is_usable(slot, a, library));
             !current.is_some_and(|current| {
                 visible.insert(current.image.clone()) || manual.remove(&current.image)
             })
         });
         for slot in undecided {
             let unseen = |image: &Path| !visible.contains(image);
-            if let Some(image) = self.pick(library, Direction::Forward, &[&unseen, &|_| true]) {
+            if let Some(image) =
+                self.pick(&slot, library, Direction::Forward, &[&unseen, &|_| true])
+            {
                 visible.insert(image.clone());
                 self.assign(slot, image);
             }
@@ -162,6 +206,7 @@ impl Engine {
 
         let (mode, live) = (self.mode, &self.live);
         self.history.retain(|slot, _| slot.mode() != mode || live.contains(slot));
+        self.note_recent();
     }
 
     /// Changes every slot. Returns whether there was anything to show.
@@ -178,6 +223,7 @@ impl Engine {
         } else {
             self.advance(Direction::Forward, library);
         }
+        self.note_recent();
         true
     }
 
@@ -192,6 +238,7 @@ impl Engine {
         } else {
             self.advance(Direction::Backward, library);
         }
+        self.note_recent();
         true
     }
 
@@ -206,6 +253,7 @@ impl Engine {
         self.remember(slot);
         let assignment = Assignment { image: image.into(), manual: true };
         self.state.assignments.insert(slot.clone(), assignment);
+        self.note_recent();
         Ok(())
     }
 
@@ -245,6 +293,8 @@ impl Engine {
     /// `refresh` afterwards.
     pub fn forget(&mut self, image: &Path) {
         self.state.assignments.retain(|_, assignment| assignment.image != image);
+        self.state.recent.retain(|old| old != image);
+        self.noted.remove(image);
         for history in self.history.values_mut() {
             history.back.retain(|old| old.image != image);
             history.forward.retain(|old| old.image != image);
@@ -287,11 +337,14 @@ impl Engine {
         if direction == Direction::Backward {
             slots.reverse();
         }
+        // They have fewer images to choose from.
+        slots.sort_by_key(|slot| !self.sources.contains_key(slot));
         for slot in slots {
             let own = self.state.assignments.get(&slot).map(|current| current.image.clone());
             let free = |image: &Path| !chosen.contains(image);
             let changes = |image: &Path| own.as_deref() != Some(image);
             let picked = self.pick(
+                &slot,
                 library,
                 direction,
                 &[
@@ -317,40 +370,49 @@ impl Engine {
         let mut chosen = HashSet::new();
         let mut without_history = Vec::new();
         for slot in self.live.clone() {
-            let history = self.history.entry(slot.clone()).or_default();
+            let mut history = self.history.remove(&slot).unwrap_or_default();
             let (from, to) = match direction {
                 Direction::Forward => (&mut history.forward, &mut history.back),
                 Direction::Backward => (&mut history.back, &mut history.forward),
             };
             let found = loop {
                 match from.pop() {
-                    Some(old) if chosen.contains(&old.image) || !is_usable(&old, library) => {}
+                    Some(old)
+                        if chosen.contains(&old.image) || !self.is_usable(&slot, &old, library) => {
+                    }
                     other => break other,
                 }
             };
+            if found.is_some()
+                && let Some(current) = self.state.assignments.get(&slot)
+            {
+                to.push(current.clone());
+            }
+            self.history.insert(slot.clone(), history);
             let Some(assignment) = found else {
                 without_history.push(slot);
                 continue;
             };
-            if let Some(current) = self.state.assignments.get(&slot) {
-                to.push(current.clone());
-            }
             chosen.insert(assignment.image.clone());
             self.state.assignments.insert(slot, assignment);
         }
         // Slots newer than the history stay as they are, unless they repeat.
         for slot in without_history {
-            let current = self.state.assignments.get(&slot).map(|current| current.image.clone());
-            if let Some(image) = current
-                && !chosen.contains(&image)
-            {
-                chosen.insert(image);
-                continue;
+            // Going forward also ends what the user chose meanwhile.
+            let current = self.state.assignments.get(&slot).cloned();
+            let ends = |current: &Assignment| current.manual && direction == Direction::Forward;
+            if let Some(current) = current {
+                if ends(&current) {
+                    self.remember(&slot);
+                } else if !chosen.contains(&current.image) {
+                    chosen.insert(current.image);
+                    continue;
+                }
             }
             let free = |image: &Path| !chosen.contains(image);
             let unseen = |image: &Path| free(image) && !visible.contains(image);
             if let Some(image) =
-                self.pick(library, Direction::Forward, &[&unseen, &free, &|_| true])
+                self.pick(&slot, library, Direction::Forward, &[&unseen, &free, &|_| true])
             {
                 chosen.insert(image.clone());
                 self.assign(slot, image);
@@ -362,17 +424,30 @@ impl Engine {
     /// that meets the earliest possible condition.
     fn pick(
         &mut self,
+        slot: &Slot,
         library: &Library,
         direction: Direction,
         conditions: &[&dyn Fn(&Path) -> bool],
     ) -> Option<PathBuf> {
-        let order = self.sorted(library, self.state.seed);
-        let cursor = self.state.cursor.as_deref().map(|image| self.key(self.state.seed, image));
+        let source = self.sources.get(slot);
+        let images = library.pool(source);
+        // Each source advances on its own, so that the general order does not
+        // skip images.
+        let own = source.filter(|_| !std::ptr::eq(images, library.images()));
+        let key = own.and_then(position_key);
+        let Position { seed, cursor } = match &key {
+            None => Position { seed: self.state.seed, cursor: self.state.cursor.clone() },
+            Some(key) => self.state.positions.get(key).cloned().unwrap_or_else(|| Position {
+                seed: hash(&(self.state.seed, key)).max(1),
+                cursor: None,
+            }),
+        };
+        let order = self.sorted(images, seed);
+        let cursor = cursor.as_deref().map(|image| self.key(seed, image));
         let (before, after) = match &cursor {
             Some(cursor) => (
-                &order[..order.partition_point(|image| self.key(self.state.seed, image) < *cursor)],
-                &order
-                    [order.partition_point(|image| self.key(self.state.seed, image) <= *cursor)..],
+                &order[..order.partition_point(|image| self.key(seed, image) < *cursor)],
+                &order[order.partition_point(|image| self.key(seed, image) <= *cursor)..],
             ),
             None => (&order[..], &order[..]),
         };
@@ -380,8 +455,8 @@ impl Engine {
         // Once every image has been shown, shuffle again. The new seed comes
         // from the old one so that `upcoming` sees the same future.
         let next_seed = match self.order {
-            Order::Random => hash(&self.state.seed).max(1),
-            Order::Sequential => self.state.seed,
+            Order::Random => hash(&seed).max(1),
+            Order::Sequential => seed,
         };
         let mut reshuffled = None;
 
@@ -394,26 +469,33 @@ impl Engine {
                     .rev()
                     .find(accept)
                     .or_else(|| order.iter().rev().find(accept))
-                    .map(|image| (image.to_path_buf(), self.state.seed)),
-                Direction::Forward => after
-                    .iter()
-                    .find(accept)
-                    .map(|image| (image.to_path_buf(), self.state.seed))
-                    .or_else(|| {
-                        reshuffled
-                            .get_or_insert_with(|| self.sorted(library, next_seed))
-                            .iter()
-                            .find(accept)
-                            .map(|image| (image.to_path_buf(), next_seed))
-                    }),
+                    .map(|image| (image.to_path_buf(), seed)),
+                Direction::Forward => {
+                    after.iter().find(accept).map(|image| (image.to_path_buf(), seed)).or_else(
+                        || {
+                            reshuffled
+                                .get_or_insert_with(|| self.sorted(images, next_seed))
+                                .iter()
+                                .find(accept)
+                                .map(|image| (image.to_path_buf(), next_seed))
+                        },
+                    )
+                }
             };
             if result.is_some() {
                 break;
             }
         }
         let (image, seed) = result?;
-        self.state.seed = seed;
-        self.state.cursor = Some(image.clone());
+        let cursor = Some(image.clone());
+        match key {
+            Some(key) => {
+                self.state.positions.insert(key, Position { seed, cursor });
+            }
+            // A fixed image has no order, and must not move the general one.
+            None if own.is_some() => {}
+            None => (self.state.seed, self.state.cursor) = (seed, cursor),
+        }
         Some(image)
     }
 
@@ -426,8 +508,8 @@ impl Engine {
         }
     }
 
-    fn sorted<'a>(&self, library: &'a Library, seed: u64) -> Vec<&'a Path> {
-        let mut images: Vec<_> = library.images().iter().map(PathBuf::as_path).collect();
+    fn sorted<'a>(&self, images: &'a [PathBuf], seed: u64) -> Vec<&'a Path> {
+        let mut images: Vec<_> = images.iter().map(PathBuf::as_path).collect();
         if self.order == Order::Random {
             images.sort_by_cached_key(|image| self.key(seed, image));
         }
@@ -440,6 +522,25 @@ impl Engine {
 
     fn assign(&mut self, slot: Slot, image: PathBuf) {
         self.state.assignments.insert(slot, Assignment { image, manual: false });
+    }
+
+    fn is_usable(&self, slot: &Slot, assignment: &Assignment, library: &Library) -> bool {
+        let pool = library.pool(self.sources.get(slot));
+        pool.is_empty()
+            || is_in(pool, &assignment.image)
+            || (assignment.manual && assignment.image.is_file())
+    }
+
+    fn note_recent(&mut self) {
+        let visible = self.visible();
+        let images: Vec<_> =
+            self.wallpapers().iter().map(|(_, image)| image.to_path_buf()).collect();
+        for image in images.into_iter().rev().filter(|image| !self.noted.contains(image)) {
+            self.state.recent.retain(|old| *old != image);
+            self.state.recent.insert(0, image);
+        }
+        self.state.recent.truncate(RECENT_LENGTH);
+        self.noted = visible;
     }
 
     fn remember(&mut self, slot: &Slot) {
@@ -461,14 +562,19 @@ impl Engine {
         self.state.assignments = assignments.into_iter().map(|(s, a)| (rename(s), a)).collect();
         self.history =
             mem::take(&mut self.history).into_iter().map(|(s, h)| (rename(s), h)).collect();
+        self.sources =
+            mem::take(&mut self.sources).into_iter().map(|(s, a)| (rename(s), a)).collect();
         self.live = mem::take(&mut self.live).into_iter().map(rename).collect();
     }
 }
 
-fn is_usable(assignment: &Assignment, library: &Library) -> bool {
-    library.is_empty()
-        || library.contains(&assignment.image)
-        || (assignment.manual && assignment.image.is_file())
+/// The name under which the state keeps the position in a source.
+fn position_key(source: &Source) -> Option<String> {
+    match source {
+        Source::Image(_) => None,
+        Source::Folder(folder) => Some(format!("folder:{}", folder.display())),
+        Source::Favorites => Some("favorites".into()),
+    }
 }
 
 fn hash(value: &impl Hash) -> u64 {

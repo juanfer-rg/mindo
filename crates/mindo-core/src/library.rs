@@ -1,9 +1,11 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     env, fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
+
+use crate::source::Source;
 
 const EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
 
@@ -13,6 +15,8 @@ pub struct Library {
     images: Vec<PathBuf>,
     folders: Vec<PathBuf>,
     problems: Vec<ScanProblem>,
+    /// What the slots with a source of their own can show, also sorted.
+    pools: BTreeMap<Source, Vec<PathBuf>>,
 }
 
 /// A folder or file that had to be skipped.
@@ -37,6 +41,62 @@ impl Library {
         library
     }
 
+    /// Also reads what the given sources offer, without adding it to the
+    /// general images.
+    pub fn scan_with<'a>(
+        folders: &[PathBuf],
+        sources: impl IntoIterator<Item = &'a Source>,
+        favorites: &[PathBuf],
+    ) -> Self {
+        let mut library = Self::scan(folders);
+        for source in sources {
+            if library.pools.contains_key(source) {
+                continue;
+            }
+            let single = |image: &PathBuf| Some(expand_home(image)).filter(|image| image.is_file());
+            let mut pool: Vec<_> = match source {
+                Source::Image(image) => single(image).into_iter().collect(),
+                Source::Favorites => favorites.iter().filter_map(single).collect(),
+                Source::Folder(folder) => {
+                    let found = Self::scan(std::slice::from_ref(folder));
+                    for folder in found.folders {
+                        if !library.folders.contains(&folder) {
+                            library.folders.push(folder);
+                        }
+                    }
+                    for problem in found.problems {
+                        if !library.problems.contains(&problem) {
+                            library.problems.push(problem);
+                        }
+                    }
+                    found.images
+                }
+            };
+            pool.sort_unstable();
+            pool.dedup();
+            library.pools.insert(source.clone(), pool);
+        }
+        library
+    }
+
+    /// Whether both offer the same images.
+    pub fn has_same_images(&self, other: &Self) -> bool {
+        self.images == other.images && self.pools == other.pools
+    }
+
+    /// What a slot with that source can show: the general images while the
+    /// source has nothing.
+    pub fn pool(&self, source: Option<&Source>) -> &[PathBuf] {
+        let own = source.and_then(|source| self.pools.get(source));
+        own.filter(|pool| !pool.is_empty()).unwrap_or(&self.images)
+    }
+
+    /// The general images and the ones of every source. Some may repeat.
+    pub fn every_image(&self) -> impl Iterator<Item = &PathBuf> {
+        self.images.iter().chain(self.pools.values().flatten())
+    }
+
+    /// From the general folders.
     pub fn images(&self) -> &[PathBuf] {
         &self.images
     }
@@ -51,21 +111,19 @@ impl Library {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.images.is_empty()
+        self.every_image().next().is_none()
     }
 
     pub fn contains(&self, image: &Path) -> bool {
-        self.position(image).is_ok()
+        is_in(&self.images, image) || self.pools.values().any(|pool| is_in(pool, image))
     }
 
     pub fn remove(&mut self, image: &Path) {
-        if let Ok(index) = self.position(image) {
-            self.images.remove(index);
+        for images in std::iter::once(&mut self.images).chain(self.pools.values_mut()) {
+            if let Ok(index) = position(images, image) {
+                images.remove(index);
+            }
         }
-    }
-
-    fn position(&self, image: &Path) -> Result<usize, usize> {
-        self.images.binary_search_by(|candidate| candidate.as_path().cmp(image))
     }
 
     fn scan_folder(&mut self, folder: &Path, visited: &mut HashSet<(u64, u64)>) {
@@ -116,7 +174,15 @@ impl Library {
     }
 }
 
-fn has_image_extension(path: &Path) -> bool {
+fn position(images: &[PathBuf], image: &Path) -> Result<usize, usize> {
+    images.binary_search_by(|candidate| candidate.as_path().cmp(image))
+}
+
+pub(crate) fn is_in(images: &[PathBuf], image: &Path) -> bool {
+    position(images, image).is_ok()
+}
+
+pub fn has_image_extension(path: &Path) -> bool {
     path.extension().is_some_and(|found| EXTENSIONS.iter().any(|e| found.eq_ignore_ascii_case(e)))
 }
 
