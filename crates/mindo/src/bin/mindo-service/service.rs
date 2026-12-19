@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -11,8 +11,8 @@ use std::{
 
 use mindo::{Display, Status, Wallpaper};
 use mindo_core::{
-    Cache, CacheError, Config, Engine, Interval, Library, Mode, MonitorInfo, Order, Slot, State,
-    Target,
+    Cache, CacheError, Config, Engine, Interval, Library, Mode, MonitorInfo, Order, Place, Slot,
+    Source, State, Target,
     cache::{Job, Report, Worker},
     files::{self, FileError},
     library::expand_home,
@@ -20,7 +20,7 @@ use mindo_core::{
 use zbus::Connection;
 
 use crate::{
-    bus::{self, Answer, Command, Reply, Row},
+    bus::{self, Answer, Command, Reply, Row, SourceRequest},
     desktop::{self, PlacedMonitor},
     spanned::{self, Spanned},
     timer::Timer,
@@ -70,6 +70,8 @@ enum Direction {
 /// An image chosen by the user that is still being prepared.
 struct PendingSet {
     slots: Vec<Slot>,
+    /// Until the user changes it, and not just until the next change.
+    fixed: bool,
     job: Job,
     reply: Reply,
 }
@@ -112,6 +114,8 @@ pub struct Service {
     timer: Timer,
     locked: bool,
     variety: bool,
+    /// Whether to tell that the status may be different.
+    touched: bool,
     deadlines: Deadlines,
 }
 
@@ -161,12 +165,14 @@ impl Service {
             sent: Vec::new(),
             locked: false,
             variety: false,
+            touched: false,
             deadlines: Deadlines {
                 without_extension: Some(now + EXTENSION_GRACE),
                 ..Deadlines::default()
             },
         };
         service.rescan();
+        service.engine.set_sources(sources_of(&service.config), &service.library);
         Ok(service)
     }
 
@@ -186,12 +192,22 @@ impl Service {
             }
             self.do_what_is_due();
             self.update_timer();
+            if std::mem::take(&mut self.touched) {
+                bus::send_changed(&self.bus);
+            }
         }
         self.save_state();
         // Dropping the output restores the user's wallpaper.
     }
 
     fn handle(&mut self, event: Event) {
+        self.touched |= !matches!(
+            event,
+            Event::Command(Command::GetStatus, _)
+                | Event::Prepared(_)
+                | Event::FoldersChanged
+                | Event::DisksChanged
+        );
         match event {
             Event::Command(command, reply) => self.execute(command, reply),
             Event::Layout { workspaces, monitors } => {
@@ -200,6 +216,7 @@ impl Service {
                 // In case a previous run was killed while it was spanned.
                 spanned::restore(self.state_dir());
                 self.engine.set_layout(workspaces, &monitors, &self.library);
+                self.keep_renamed_places();
                 self.save_later();
                 // The extension may be starting, so it needs an answer even if
                 // nothing has changed.
@@ -256,11 +273,13 @@ impl Service {
         }
         if is_due(&mut self.deadlines.thumbnails) {
             self.cache.prune(&self.library);
-            let images = self.library.images().iter().cloned();
+            let images: BTreeSet<_> = self.library.every_image().cloned().collect();
+            let images = images.into_iter();
             self.worker.fill(images.map(|image| Job { image, targets: vec![THUMBNAIL] }));
         }
         if self.timer.deadline().is_some_and(|at| at <= now) {
             self.timer.restart(self.config.interval.as_duration(), now);
+            self.touched = true;
             let _ = self.change(Direction::Next);
         }
         if is_due(&mut self.deadlines.save) {
@@ -307,11 +326,21 @@ impl Service {
             Command::SetWallpaper { image, workspace, monitor } => {
                 // The answer waits until the image is known to be valid.
                 match self.find_slots(workspace, monitor.as_deref()) {
-                    Ok(slots) => self.prepare_set(slots, image.into(), reply),
+                    Ok(slots) => self.prepare_set(slots, image.into(), false, reply),
                     Err(error) => answer_with(&reply, Err(error)),
                 }
                 return;
             }
+            Command::SetPlace { source, workspace, monitor } => {
+                match (self.find_slots(workspace, monitor.as_deref()), source) {
+                    (Err(error), _) => Err(error),
+                    (Ok(slots), SourceRequest::Image(image)) => {
+                        return self.prepare_set(slots, image.into(), true, reply);
+                    }
+                    (Ok(slots), source) => self.set_place(&slots, source),
+                }
+            }
+            Command::SetFavorite { image, favorite } => self.set_favorite(image.into(), favorite),
         };
         answer_with(&reply, answer);
     }
@@ -365,6 +394,61 @@ impl Service {
         self.edit_config(|config| config.folders.retain(|known| !is_it(known)))
     }
 
+    fn set_place(&mut self, slots: &[Slot], source: SourceRequest) -> Answer {
+        let source = match source {
+            SourceRequest::General => None,
+            SourceRequest::Image(image) => Some(Source::Image(image.into())),
+            SourceRequest::Folder(folder) => {
+                let folder = PathBuf::from(folder);
+                if !folder.is_absolute() {
+                    return Err(format!("{} is not an absolute path", folder.display()));
+                }
+                let found = Library::scan(std::slice::from_ref(&folder));
+                if found.is_empty() {
+                    let problem = found.problems().first().map(|p| p.message.as_str());
+                    let problem = problem.unwrap_or("it has no images");
+                    return Err(format!("cannot use {}: {problem}", folder.display()));
+                }
+                Some(Source::Folder(folder))
+            }
+            SourceRequest::Favorites if self.config.favorites.is_empty() => {
+                return Err("there are no favorites yet".into());
+            }
+            SourceRequest::Favorites => Some(Source::Favorites),
+        };
+        self.edit_config(|config| {
+            config.places.retain(|place| !slots.contains(&place.slot));
+            if let Some(source) = source {
+                let place = |slot: &Slot| Place { slot: slot.clone(), source: source.clone() };
+                config.places.extend(slots.iter().map(place));
+            }
+        })
+    }
+
+    fn set_favorite(&mut self, image: PathBuf, favorite: bool) -> Answer {
+        if favorite && (!image.is_absolute() || !image.is_file()) {
+            return Err(format!("{} is not a file", image.display()));
+        }
+        self.edit_config(|config| {
+            config.favorites.retain(|known| expand_home(known) != image);
+            if favorite {
+                config.favorites.push(image);
+            }
+        })
+    }
+
+    /// A monitor may get another identity, and its places go with it.
+    fn keep_renamed_places(&mut self) {
+        if self.config_error.is_some() || *self.engine.sources() == sources_of(&self.config) {
+            return;
+        }
+        let sources = self.engine.sources().clone();
+        let places = sources.into_iter().map(|(slot, source)| Place { slot, source }).collect();
+        if let Err(error) = self.edit_config(|config| config.places = places) {
+            eprintln!("{error}");
+        }
+    }
+
     /// Starts from the file, to respect what the user wrote in it meanwhile.
     fn edit_config(&mut self, edit: impl FnOnce(&mut Config)) -> Answer {
         let mut config = Config::load(&self.config_path).map_err(|error| error.to_string())?;
@@ -378,8 +462,15 @@ impl Service {
         if old.interval != self.config.interval {
             self.timer.restart(self.config.interval.as_duration(), Instant::now());
         }
-        if old.folders != self.config.folders {
+        let has_new_places = old.places != self.config.places;
+        if has_new_places
+            || old.folders != self.config.folders
+            || old.favorites != self.config.favorites
+        {
             self.rescan();
+        }
+        if has_new_places {
+            self.engine.set_sources(sources_of(&self.config), &self.library);
         }
         if old.mode != self.config.mode {
             self.engine.set_mode(self.config.mode, &self.library);
@@ -426,7 +517,7 @@ impl Service {
         }
     }
 
-    fn prepare_set(&mut self, slots: Vec<Slot>, image: PathBuf, reply: Reply) {
+    fn prepare_set(&mut self, slots: Vec<Slot>, image: PathBuf, fixed: bool, reply: Reply) {
         if !image.is_absolute() || !image.is_file() {
             return answer_with(&reply, Err(format!("{} is not a file", image.display())));
         }
@@ -438,7 +529,7 @@ impl Service {
         }
         let job = Job { image, targets };
         self.request([job.clone()]);
-        self.pending_sets.push(PendingSet { slots, job, reply });
+        self.pending_sets.push(PendingSet { slots, fixed, job, reply });
     }
 
     fn status(&self) -> Status {
@@ -448,6 +539,7 @@ impl Service {
                 .monitor()
                 .map(|id| self.engine.connector_of(id).unwrap_or(id.as_str()).to_owned()),
             image: image.display().to_string(),
+            source: self.engine.sources().get(slot).cloned(),
         });
         let next_change = self.timer.deadline().map(|deadline| {
             deadline.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u64
@@ -463,11 +555,13 @@ impl Service {
                 Output::Extension => Display::Extension,
                 Output::Spanned { .. } => Display::Spanned,
             },
-            folders: self.config.folders.iter().map(|f| f.display().to_string()).collect(),
+            folders: texts(&self.config.folders),
             images: self.library.images().len(),
             wallpapers: wallpapers.collect(),
             warnings: self.warnings(),
             picker_blur: self.config.picker_blur,
+            favorites: texts(&self.config.favorites),
+            recent: texts(self.engine.recent()),
         }
     }
 
@@ -521,7 +615,9 @@ impl Service {
     }
 
     fn rescan(&mut self) {
-        let mut library = Library::scan(&self.config.folders);
+        let Config { folders, places, favorites, .. } = &self.config;
+        let sources = places.iter().map(|place| &place.source);
+        let mut library = Library::scan_with(folders, sources, favorites);
         // A file that has changed deserves another chance.
         self.damaged.retain(|image, stamp| *stamp == file_stamp(image) && library.contains(image));
         for image in self.damaged.keys() {
@@ -538,11 +634,12 @@ impl Service {
             self.rescan_later();
         }
 
-        let changed = library.images() != self.library.images();
+        let changed = !library.has_same_images(&self.library);
         self.library = library;
         if changed {
             self.deadlines.thumbnails = Some(Instant::now() + THUMBNAILS_DELAY);
-            self.engine.refresh(&self.library);
+            self.touched = true;
+            self.engine.set_sources(sources_of(&self.config), &self.library);
             self.save_later();
             if matches!(self.output, Output::None) && self.deadlines.without_extension.is_none() {
                 self.show_without_extension();
@@ -575,6 +672,7 @@ impl Service {
             return;
         }
         if !rows.is_empty() && rows != self.sent {
+            self.touched = true;
             self.show(&rows);
             self.sent = rows;
         }
@@ -659,6 +757,10 @@ impl Service {
     fn finish_set(&mut self, set: PendingSet, result: Result<&Vec<PathBuf>, &CacheError>) {
         let answer = match result {
             Err(error) => Err(error.to_string()),
+            Ok(_) if set.fixed => {
+                let image = set.job.image.to_string_lossy().into_owned();
+                self.set_place(&set.slots, SourceRequest::Image(image))
+            }
             Ok(_) => set
                 .slots
                 .iter()
@@ -737,6 +839,7 @@ impl Service {
         }
         let infos: Vec<_> = monitors.into_iter().map(|monitor| monitor.info).collect();
         self.engine.set_layout(1, &infos, &self.library);
+        self.keep_renamed_places();
         // The place of the monitors may have changed, and not the images.
         self.sent.clear();
         self.save_later();
@@ -780,6 +883,14 @@ fn load_state(path: &Path) -> Result<State, FileError> {
         }
         result => result,
     }
+}
+
+fn sources_of(config: &Config) -> BTreeMap<Slot, Source> {
+    config.places.iter().map(|place| (place.slot.clone(), place.source.clone())).collect()
+}
+
+fn texts(paths: &[PathBuf]) -> Vec<String> {
+    paths.iter().map(|path| path.display().to_string()).collect()
 }
 
 fn is_same_folder(known: &Path, folder: &Path) -> bool {

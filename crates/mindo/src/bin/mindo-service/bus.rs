@@ -10,7 +10,7 @@ use std::{
     thread,
 };
 
-use mindo::{BUS_NAME, OBJECT_PATH, SHELL_INTERFACE};
+use mindo::{BUS_NAME, CONTROL_INTERFACE, ICON, OBJECT_PATH, SHELL_INTERFACE};
 use mindo_core::MonitorInfo;
 use zbus::{Connection, MessageStream, connection, fdo, interface};
 
@@ -35,10 +35,29 @@ pub enum Command {
         workspace: Option<u32>,
         monitor: Option<String>,
     },
+    SetPlace {
+        source: SourceRequest,
+        workspace: Option<u32>,
+        monitor: Option<String>,
+    },
+    SetFavorite {
+        image: String,
+        favorite: bool,
+    },
     SetPickerBlur(bool),
     AddFolder(String),
     RemoveFolder(String),
     GetStatus,
+}
+
+/// Where a place takes its wallpapers from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceRequest {
+    /// The general folders.
+    General,
+    Image(String),
+    Folder(String),
+    Favorites,
 }
 
 /// The text is empty unless the command asks for something.
@@ -112,10 +131,36 @@ impl Control {
     ) -> fdo::Result<()> {
         self.order(Command::SetWallpaper {
             image,
-            workspace: Some(workspace).filter(|&workspace| workspace != 0),
-            monitor: Some(monitor).filter(|monitor| !monitor.is_empty()),
+            workspace: given_workspace(workspace),
+            monitor: given_monitor(monitor),
         })
         .await
+    }
+
+    /// Where those places take their wallpapers from, until it is changed. The
+    /// kind is `general`, `image`, `folder` or `favorites`, and the path is for
+    /// the image or the folder.
+    async fn set_place(
+        &self,
+        kind: String,
+        path: String,
+        workspace: u32,
+        monitor: String,
+    ) -> fdo::Result<()> {
+        let source = match kind.as_str() {
+            "general" => SourceRequest::General,
+            "image" => SourceRequest::Image(path),
+            "folder" => SourceRequest::Folder(path),
+            "favorites" => SourceRequest::Favorites,
+            _ => return Err(fdo::Error::Failed(format!("unknown kind of source \"{kind}\""))),
+        };
+        let (workspace, monitor) = (given_workspace(workspace), given_monitor(monitor));
+        self.order(Command::SetPlace { source, workspace, monitor }).await
+    }
+
+    /// The image stays where it is.
+    async fn set_favorite(&self, image: String, favorite: bool) -> fdo::Result<()> {
+        self.order(Command::SetFavorite { image, favorite }).await
     }
 
     async fn set_picker_blur(&self, blur: bool) -> fdo::Result<()> {
@@ -134,6 +179,19 @@ impl Control {
     async fn get_status(&self) -> fdo::Result<String> {
         self.ask(Command::GetStatus).await
     }
+
+    /// The status may have changed. It has no details: whoever is interested
+    /// asks for it.
+    #[zbus(signal)]
+    async fn changed(emitter: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
+}
+
+fn given_workspace(workspace: u32) -> Option<u32> {
+    Some(workspace).filter(|&workspace| workspace != 0)
+}
+
+fn given_monitor(monitor: String) -> Option<String> {
+    Some(monitor).filter(|monitor| !monitor.is_empty())
 }
 
 #[interface(name = "io.github.juanfer_rg.Mindo.Shell")]
@@ -214,11 +272,17 @@ pub fn send_wallpapers(connection: &Connection, rows: &[Row]) -> zbus::Result<()
     ))
 }
 
+/// Nothing is lost if nobody hears it.
+pub fn send_changed(connection: &Connection) {
+    let path = OBJECT_PATH;
+    let signal = connection.emit_signal(None::<&str>, path, CONTROL_INTERFACE, "Changed", &());
+    let _ = zbus::block_on(signal);
+}
+
 /// A desktop notification. It does not matter if it cannot be shown.
 pub fn notify(connection: &Connection, title: &str, text: &str) {
     let (actions, hints) = (Vec::<&str>::new(), HashMap::<&str, zbus::Variant>::new());
-    let icon = "preferences-desktop-wallpaper";
-    let body = ("Mindo", 0u32, icon, title, text, actions, hints, -1i32);
+    let body = ("Mindo", 0u32, ICON, title, text, actions, hints, -1i32);
     let _ = zbus::block_on(connection.call_method(
         Some("org.freedesktop.Notifications"),
         "/org/freedesktop/Notifications",

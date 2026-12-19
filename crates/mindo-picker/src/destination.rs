@@ -123,6 +123,7 @@ mod tests {
                         Mode::Monitor => format!("/{monitor}.jpg"),
                         Mode::Combined => format!("/{workspace}-{monitor}.jpg"),
                     },
+                    source: None,
                 };
                 if !wallpapers.contains(&wallpaper) {
                     wallpapers.push(wallpaper);
@@ -141,6 +142,8 @@ mod tests {
             wallpapers,
             warnings: Vec::new(),
             picker_blur: true,
+            favorites: Vec::new(),
+            recent: Vec::new(),
         }
     }
 

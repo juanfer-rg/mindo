@@ -1,6 +1,6 @@
 //! What the service and its clients share.
 
-use mindo_core::{Interval, Mode, Order};
+use mindo_core::{Interval, Mode, Order, Source};
 use serde::{Deserialize, Serialize};
 
 pub const BUS_NAME: &str = "io.github.juanfer_rg.Mindo";
@@ -12,6 +12,11 @@ pub const SHELL_INTERFACE: &str = "io.github.juanfer_rg.Mindo.Shell";
 /// The wallpaper picker, as a D-Bus name and as an application.
 pub const PICKER_ID: &str = "io.github.juanfer_rg.Mindo.Picker";
 pub const PICKER_PATH: &str = "/io/github/juanfer_rg/Mindo/Picker";
+/// The settings window. The service has the plain name.
+pub const SETTINGS_ID: &str = "io.github.juanfer_rg.Mindo.Settings";
+pub const SETTINGS_PATH: &str = "/io/github/juanfer_rg/Mindo/Settings";
+pub const ICON: &str = "io.github.juanfer_rg.Mindo";
+pub const EXTENSION: &str = "mindo@juanfer-rg.github.io";
 /// The systemd user unit.
 pub const UNIT: &str = "mindo.service";
 
@@ -32,6 +37,11 @@ pub struct Status {
     /// Whether the picker blurs the preview behind the images.
     #[serde(default)]
     pub picker_blur: bool,
+    #[serde(default)]
+    pub favorites: Vec<String>,
+    /// Shown before, the latest first.
+    #[serde(default)]
+    pub recent: Vec<String>,
 }
 
 /// Who puts the wallpapers on the screen.
@@ -52,4 +62,7 @@ pub struct Wallpaper {
     /// The connector, such as `eDP-1`.
     pub monitor: Option<String>,
     pub image: String,
+    /// Where it comes from, if it is not from the general folders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
 }

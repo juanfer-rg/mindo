@@ -4,8 +4,10 @@ use std::{collections::HashMap, env, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use mindo::{
-    BUS_NAME, CONTROL_INTERFACE, Display, OBJECT_PATH, PICKER_ID, PICKER_PATH, Status, UNIT,
+    BUS_NAME, CONTROL_INTERFACE, Display, OBJECT_PATH, PICKER_ID, PICKER_PATH, SETTINGS_ID,
+    SETTINGS_PATH, Status, UNIT,
 };
+use mindo_core::Source;
 use zbus::{Connection, DynamicType, Message, proxy};
 
 /// Change the wallpaper per workspace, per monitor, or per both.
@@ -49,11 +51,29 @@ enum Action {
         #[arg(long, value_name = "CONNECTOR")]
         monitor: Option<String>,
     },
+    /// Choose where a workspace or a monitor takes its wallpapers from
+    ///
+    /// Without --workspace or --monitor, it is for all of them.
+    Place {
+        #[command(subcommand)]
+        source: PlaceSource,
+        /// The position of the workspace, from 1
+        #[arg(long, global = true, value_name = "NUMBER", value_parser = clap::value_parser!(u32).range(1..))]
+        workspace: Option<u32>,
+        /// The connector of the monitor, such as eDP-1
+        #[arg(long, global = true, value_name = "CONNECTOR")]
+        monitor: Option<String>,
+    },
+    /// Manage the favorite images. The files stay where they are
+    #[command(subcommand)]
+    Favorite(FavoriteAction),
     /// Manage the folders with images
     #[command(subcommand)]
     Folder(FolderAction),
     /// Open the wallpaper picker
     Picker,
+    /// Open the settings window
+    Settings,
     /// Start Mindo with the session, or stop doing it
     Autostart { state: Switch },
     /// Show the current state
@@ -62,6 +82,25 @@ enum Action {
         #[arg(long)]
         json: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum PlaceSource {
+    /// The general folders, as the rest
+    General,
+    /// Always the same image
+    Image { path: PathBuf },
+    /// The images in a folder and everything below it
+    Folder { path: PathBuf },
+    /// The favorite images
+    Favorites,
+}
+
+#[derive(Subcommand)]
+enum FavoriteAction {
+    Add { image: PathBuf },
+    Remove { image: PathBuf },
+    List,
 }
 
 #[derive(Subcommand)]
@@ -132,7 +171,14 @@ async fn run(action: Action) -> Result<()> {
             return Ok(());
         }
         Action::Autostart { state } => return client.set_autostart(state).await,
-        Action::Picker => return client.open_picker().await,
+        Action::Favorite(FavoriteAction::List) => {
+            for image in client.status().await?.favorites {
+                println!("{image}");
+            }
+            return Ok(());
+        }
+        Action::Picker => return client.open(PICKER_ID, PICKER_PATH).await,
+        Action::Settings => return client.open(SETTINGS_ID, SETTINGS_PATH).await,
 
         Action::Next => client.call("Next", &()).await?,
         Action::Previous => client.call("Previous", &()).await?,
@@ -145,6 +191,22 @@ async fn run(action: Action) -> Result<()> {
         Action::Set { image, workspace, monitor } => {
             let body = (absolute(image)?, workspace.unwrap_or(0), monitor.unwrap_or_default());
             client.call("SetWallpaper", &body).await?
+        }
+        Action::Place { source, workspace, monitor } => {
+            let (kind, path) = match source {
+                PlaceSource::General => ("general", String::new()),
+                PlaceSource::Image { path } => ("image", absolute(path)?),
+                PlaceSource::Folder { path } => ("folder", absolute(path)?),
+                PlaceSource::Favorites => ("favorites", String::new()),
+            };
+            let body = (kind, path, workspace.unwrap_or(0), monitor.unwrap_or_default());
+            client.call("SetPlace", &body).await?
+        }
+        Action::Favorite(FavoriteAction::Add { image }) => {
+            client.call("SetFavorite", &(absolute(image)?, true)).await?
+        }
+        Action::Favorite(FavoriteAction::Remove { image }) => {
+            client.call("SetFavorite", &(absolute(image)?, false)).await?
         }
         Action::Folder(FolderAction::Add { path }) => {
             client.call("AddFolder", &(absolute(path)?,)).await?
@@ -204,7 +266,7 @@ impl Client {
     }
 
     /// D-Bus starts it, or tells the one that is open to come to the front.
-    async fn open_picker(&self) -> Result<()> {
+    async fn open(&self, id: &str, path: &str) -> Result<()> {
         // What the desktop gave to this command to let a window have the focus.
         let token = env::var("XDG_ACTIVATION_TOKEN").ok();
         let data: HashMap<_, _> = token
@@ -213,9 +275,9 @@ impl Client {
             .collect();
         let interface = Some("org.freedesktop.Application");
         self.bus
-            .call_method(Some(PICKER_ID), PICKER_PATH, interface, "Activate", &(data,))
+            .call_method(Some(id), path, interface, "Activate", &(data,))
             .await
-            .map_err(|error| format!("cannot open the picker: {error}"))?;
+            .map_err(|error| format!("cannot open the window: {error}"))?;
         Ok(())
     }
 
@@ -287,7 +349,13 @@ fn print_status(status: &Status) {
             (None, Some(monitor)) => monitor.clone(),
             (None, None) => "everywhere".into(),
         };
-        println!("  {place}: {}", wallpaper.image);
+        let source = match &wallpaper.source {
+            None => String::new(),
+            Some(Source::Image(_)) => " (fixed)".into(),
+            Some(Source::Folder(folder)) => format!(" (from {})", folder.display()),
+            Some(Source::Favorites) => " (from the favorites)".into(),
+        };
+        println!("  {place}: {}{source}", wallpaper.image);
     }
     for warning in &status.warnings {
         println!("Warning: {warning}");

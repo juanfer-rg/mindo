@@ -14,8 +14,8 @@ use std::{
 };
 
 use image::{Rgb, RgbImage};
-use mindo::{BUS_NAME, Display, OBJECT_PATH, SHELL_INTERFACE, Status};
-use mindo_core::Mode;
+use mindo::{BUS_NAME, CONTROL_INTERFACE, Display, OBJECT_PATH, SHELL_INTERFACE, Status};
+use mindo_core::{Mode, Source};
 use tempfile::TempDir;
 use zbus::{
     Connection, MessageStream, OwnedVariant, connection, export::futures_core::Stream, interface,
@@ -493,6 +493,120 @@ fn damaged_files_do_not_stop_the_service() {
 fn the_state_of_a_stopped_service_does_not_start_it() {
     let session = Session::new(0);
     assert!(session.mindo_fails(&["status"]).contains("not running"));
+}
+
+#[test]
+fn places_have_their_own_images_and_remember_them() {
+    let mut session = Session::new(9);
+    let apart = session.dir.path().join("apart");
+    fs::create_dir(&apart).unwrap();
+    for (name, from) in [("a.png", "08.png"), ("b.png", "09.png")] {
+        fs::copy(session.pictures().join(from), apart.join(name)).unwrap();
+    }
+    let (apart, fixed) = (apart.to_str().unwrap().to_owned(), session.pictures().join("07.png"));
+    let fixed = fixed.to_str().unwrap();
+    session.start();
+    let extension = session.extension();
+    extension.set_layout(3, &[LAPTOP]);
+
+    session.mindo(&["place", "image", fixed, "--workspace", "1"]);
+    extension.next();
+    session.mindo(&["place", "folder", &apart, "--workspace", "2"]);
+    extension.next();
+    assert_eq!(session.names(), ["07", "a", "03"]);
+    session.mindo(&["next"]);
+    extension.next();
+    assert_eq!(session.names(), ["07", "b", "04"]);
+    let wallpapers = session.status().wallpapers;
+    assert_eq!(wallpapers[0].source, Some(Source::Image(fixed.into())));
+    assert_eq!(wallpapers[1].source, Some(Source::Folder((&apart).into())));
+    assert_eq!((session.status().images, &wallpapers[2].source), (9, &None));
+
+    // A wallpaper chosen in the picker does not undo it.
+    let other = session.pictures().join("05.png");
+    session.mindo(&["set", other.to_str().unwrap(), "--workspace", "1"]);
+    extension.next();
+    assert_eq!(session.names()[0], "05");
+    session.mindo(&["next"]);
+    extension.next();
+    let before = session.names();
+    assert_eq!(before[0], "07");
+    session.stop();
+    session.start();
+    extension.set_layout(3, &[LAPTOP]);
+    assert_eq!(session.names(), before);
+
+    // Also the images that arrive later.
+    fs::copy(fixed, Path::new(&apart).join("c.png")).unwrap();
+    thread::sleep(Duration::from_secs(3));
+    session.mindo(&["next"]);
+    session.mindo(&["next"]);
+    assert_eq!(session.names()[1], "c");
+
+    session.mindo(&["place", "general"]);
+    session.mindo(&["next"]);
+    assert!(session.status().wallpapers.iter().all(|wallpaper| wallpaper.source.is_none()));
+
+    let empty = session.dir.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    let error = session.mindo_fails(&["place", "folder", empty.to_str().unwrap()]);
+    assert!(error.contains("no images"), "{error}");
+    assert!(session.mindo_fails(&["place", "folder", "/nonexistent"]).contains("cannot use"));
+    assert!(session.mindo_fails(&["place", "favorites"]).contains("no favorites"));
+    let error = session.mindo_fails(&["place", "general", "--workspace", "9"]);
+    assert!(error.contains("no workspace 9"), "{error}");
+}
+
+#[test]
+fn favorites_and_recent_images() {
+    let mut session = Session::new(9);
+    session.start();
+    let extension = session.extension();
+    extension.set_layout(2, &[LAPTOP]);
+    let path = |name: &str| session.pictures().join(name).display().to_string();
+    for name in ["08.png", "06.png", "08.png"] {
+        session.mindo(&["favorite", "add", &path(name)]);
+    }
+    assert_eq!(session.status().favorites, [path("06.png"), path("08.png")]);
+    assert!(session.mindo_fails(&["favorite", "add", "/nonexistent.png"]).contains("not a file"));
+    session.mindo(&["place", "favorites", "--workspace", "2"]);
+    extension.next();
+    assert_eq!(session.names(), ["01", "06"]);
+    session.mindo(&["favorite", "remove", &path("06.png")]);
+    extension.next();
+    assert_eq!(session.names(), ["01", "08"]);
+    assert!(session.pictures().join("06.png").is_file());
+    let recent = session.status().recent;
+    assert_eq!(recent, ["08.png", "06.png", "01.png", "02.png"].map(path));
+}
+
+#[test]
+fn tells_when_the_status_changes() {
+    let mut session = Session::new(9);
+    session.start();
+    let rule = format!("type='signal',interface='{CONTROL_INTERFACE}',member='Changed'");
+    let mut stream =
+        zbus::block_on(MessageStream::for_match_rule(rule.as_str(), &session.bus, None)).unwrap();
+    let (sender, signals) = mpsc::channel();
+    thread::spawn(move || {
+        while let Some(Ok(_)) = zbus::block_on(std::future::poll_fn(|context| {
+            std::pin::Pin::new(&mut stream).poll_next(context)
+        })) {
+            if sender.send(()).is_err() {
+                break;
+            }
+        }
+    });
+    let short = Duration::from_secs(1);
+    let drain = || while signals.recv_timeout(short).is_ok() {};
+    session.extension().set_layout(1, &[LAPTOP]);
+    drain();
+    session.mindo(&["pause"]);
+    assert!(signals.recv_timeout(short).is_ok());
+    drain();
+    // Otherwise whoever asks when it changes would never stop asking.
+    session.status();
+    assert!(signals.recv_timeout(short).is_err());
 }
 
 struct Variety;
