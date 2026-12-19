@@ -46,17 +46,16 @@ impl Library {
     pub fn scan_with<'a>(
         folders: &[PathBuf],
         sources: impl IntoIterator<Item = &'a Source>,
-        favorites: &[PathBuf],
     ) -> Self {
         let mut library = Self::scan(folders);
         for source in sources {
             if library.pools.contains_key(source) {
                 continue;
             }
-            let single = |image: &PathBuf| Some(expand_home(image)).filter(|image| image.is_file());
             let mut pool: Vec<_> = match source {
-                Source::Image(image) => single(image).into_iter().collect(),
-                Source::Favorites => favorites.iter().filter_map(single).collect(),
+                Source::Image(image) => {
+                    Some(expand_home(image)).filter(|image| image.is_file()).into_iter().collect()
+                }
                 Source::Folder(folder) => {
                     let found = Self::scan(std::slice::from_ref(folder));
                     for folder in found.folders {

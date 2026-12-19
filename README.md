@@ -5,8 +5,8 @@ a different wallpaper per workspace, per monitor, or per combination of both.
 It is written in Rust, with a small GNOME Shell extension that only draws, and is
 inspired by [Variety](https://github.com/varietywalls/variety).
 
-**Mindo is under development.** It already works from the terminal and with
-the wallpaper picker. The settings window and the packages come next.
+**Mindo is under development.** It already works, with its settings window, its
+button in the top bar and its wallpaper picker. The packages come next.
 
 ## Modes
 
@@ -37,15 +37,33 @@ Log out and in again, so that GNOME Shell finds the extension. Then:
 gnome-extensions enable mindo@juanfer-rg.github.io
 ```
 
-```bash
-mindo folder add ~/Pictures
-```
-
-```bash
-mindo autostart on
-```
+Open **Mindo** from the applications to choose your folders and the rest.
 
 `scripts/uninstall.sh` removes everything, and your wallpaper comes back.
+
+## Settings
+
+Open them from the applications, from the button in the top bar or with
+`mindo settings`.
+
+| Section | What you choose |
+|---|---|
+| General | The mode, the time between changes, the order, and starting with the session |
+| Places | What each workspace, monitor or combination of both shows: the general folders, a fixed image, or a folder of its own |
+| Folders | The general folders, 5 at most. It can also import the local folders of Variety, without changing anything there |
+| History | The images shown lately, to show one again |
+| Picker | Its shortcut, or none, and the blur |
+
+A fixed image stays until you choose something else for that place. Each mode
+keeps its own places.
+
+Mindo reads 5 folders at most, counting the general ones and the ones of the
+places. The folders inside another one are part of it and do not count. If the
+configuration file has more, Mindo reads the first 5 and tells which ones it
+leaves out, without removing them from the file.
+
+The button in the top bar shows the previous or the next wallpapers, pauses the
+changes, and opens the picker and the settings.
 
 ## Picker
 
@@ -63,11 +81,8 @@ The selected one is previewed behind, with or without blur.
 | Blur | `Ctrl+B` | Button |
 | Close | `Esc` | Button |
 
-The shortcut belongs to the extension. To change it:
-
-```bash
-gsettings --schemadir /usr/local/share/gnome-shell/extensions/mindo@juanfer-rg.github.io/schemas set org.gnome.shell.extensions.mindo open-picker "['<Super>b']"
-```
+To change the shortcut, or to have none, go to the Picker section of the
+settings. GNOME asks once for permission to read the new combination.
 
 ## Commands
 
@@ -79,8 +94,10 @@ gsettings --schemadir /usr/local/share/gnome-shell/extensions/mindo@juanfer-rg.g
 | `mindo mode combined` | Choose the mode: `workspace`, `monitor` or `combined` |
 | `mindo order sequential` | Choose the order: `random` or `sequential` |
 | `mindo set IMAGE --workspace 2 --monitor eDP-1` | Show an image until the next change. Without the options, everywhere |
-| `mindo folder add PATH` | Manage the folders: `add`, `remove` or `list` |
+| `mindo folder add PATH` | Manage the folders, 5 at most: `add`, `remove` or `list` |
+| `mindo place folder PATH --workspace 2` | What a place always shows: `general`, `image PATH` or `folder PATH`. It takes the same options as `set` |
 | `mindo picker` | Open the picker |
+| `mindo settings` | Open the settings |
 | `mindo autostart on` | Start with the session, or not: `on` or `off` |
 | `mindo status` | Show the current state. Add `--json` for scripts |
 
@@ -111,9 +128,9 @@ of a workspace switch.
 |---|---|
 | `crates/mindo-core` | Modes, configuration, image selection and image cache, without any desktop dependency |
 | `crates/mindo` | The service and the `mindo` command |
-| `crates/mindo-picker` | The picker, with GTK 4 and libadwaita. It only runs while it is open |
-| `extension` | The GNOME Shell extension |
-| `data` | The systemd unit and the D-Bus service file |
+| `crates/mindo-picker` | The picker and the settings window, with GTK 4 and libadwaita. They only run while they are open |
+| `extension` | The GNOME Shell extension, with the button and the shortcut |
+| `data` | The icons, the launchers, the systemd unit and the D-Bus service files |
 | `tests/shell` | Tests of the extension in an isolated GNOME Shell: see its [README](tests/shell/README.md) |
 
 ## Building
@@ -153,9 +170,16 @@ restart the service. All the settings, with their defaults:
 mode = "workspace"      # workspace, monitor or combined
 interval = "15m"        # seconds, minutes or hours: 30s, 15m, 2h. At least 5s
 order = "random"        # random or sequential
-folders = []            # for example ["~/Pictures/Wallpapers"]
+folders = []            # 5 at most, for example ["~/Pictures/Wallpapers"]
 cache_limit_mib = 1024  # at least 64
 picker_blur = true      # the preview of the picker
+
+# One for each place that does not use the general folders. The mode decides
+# whether it needs a workspace, a monitor or both. It shows an image or a
+# folder.
+# [[places]]
+# workspace = 2
+# folder = "~/Pictures/Mountains"
 ```
 
 ## Image cache

@@ -40,10 +40,6 @@ pub enum Command {
         workspace: Option<u32>,
         monitor: Option<String>,
     },
-    SetFavorite {
-        image: String,
-        favorite: bool,
-    },
     SetPickerBlur(bool),
     AddFolder(String),
     RemoveFolder(String),
@@ -57,7 +53,6 @@ pub enum SourceRequest {
     General,
     Image(String),
     Folder(String),
-    Favorites,
 }
 
 /// The text is empty unless the command asks for something.
@@ -138,8 +133,7 @@ impl Control {
     }
 
     /// Where those places take their wallpapers from, until it is changed. The
-    /// kind is `general`, `image`, `folder` or `favorites`, and the path is for
-    /// the image or the folder.
+    /// kind is `general`, `image` or `folder`, and the path is for the last two.
     async fn set_place(
         &self,
         kind: String,
@@ -151,16 +145,10 @@ impl Control {
             "general" => SourceRequest::General,
             "image" => SourceRequest::Image(path),
             "folder" => SourceRequest::Folder(path),
-            "favorites" => SourceRequest::Favorites,
             _ => return Err(fdo::Error::Failed(format!("unknown kind of source \"{kind}\""))),
         };
         let (workspace, monitor) = (given_workspace(workspace), given_monitor(monitor));
         self.order(Command::SetPlace { source, workspace, monitor }).await
-    }
-
-    /// The image stays where it is.
-    async fn set_favorite(&self, image: String, favorite: bool) -> fdo::Result<()> {
-        self.order(Command::SetFavorite { image, favorite }).await
     }
 
     async fn set_picker_blur(&self, blur: bool) -> fdo::Result<()> {

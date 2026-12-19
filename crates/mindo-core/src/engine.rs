@@ -573,7 +573,6 @@ fn position_key(source: &Source) -> Option<String> {
     match source {
         Source::Image(_) => None,
         Source::Folder(folder) => Some(format!("folder:{}", folder.display())),
-        Source::Favorites => Some("favorites".into()),
     }
 }
 

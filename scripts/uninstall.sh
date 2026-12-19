@@ -22,7 +22,6 @@ sudo rm -rf "$prefix/bin/mindo" "$prefix/bin/mindo-service" "$prefix/bin/mindo-p
     "$prefix/share/applications/io.github.juanfer_rg.Mindo.Settings.desktop" \
     "$prefix/share/icons/hicolor/scalable/apps/io.github.juanfer_rg.Mindo.svg" \
     "$prefix/share/icons/hicolor/symbolic/apps/io.github.juanfer_rg.Mindo-symbolic.svg" \
-    "$prefix/share/icons/hicolor/symbolic/apps/io.github.juanfer_rg.Mindo.heart-symbolic.svg" \
     "$prefix/share/gnome-shell/extensions/$uuid"
 systemctl --user daemon-reload
 

@@ -16,8 +16,6 @@ pub const PICKER_PATH: &str = "/io/github/juanfer_rg/Mindo/Picker";
 pub const SETTINGS_ID: &str = "io.github.juanfer_rg.Mindo.Settings";
 pub const SETTINGS_PATH: &str = "/io/github/juanfer_rg/Mindo/Settings";
 pub const ICON: &str = "io.github.juanfer_rg.Mindo";
-/// The themes do not agree on one for the favorites.
-pub const HEART_ICON: &str = "io.github.juanfer_rg.Mindo.heart-symbolic";
 pub const EXTENSION: &str = "mindo@juanfer-rg.github.io";
 /// The systemd user unit.
 pub const UNIT: &str = "mindo.service";
@@ -39,8 +37,10 @@ pub struct Status {
     /// Whether the picker blurs the preview behind the images.
     #[serde(default)]
     pub picker_blur: bool,
+    /// How many folders are read, counting the ones of the places and not the
+    /// ones inside others.
     #[serde(default)]
-    pub favorites: Vec<String>,
+    pub folders_read: usize,
     /// Shown before, the latest first.
     #[serde(default)]
     pub recent: Vec<String>,

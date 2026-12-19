@@ -3,9 +3,9 @@
 //! when its window closes, and the desktop tells them apart.
 
 mod autostart;
-mod favorites;
 mod folders;
 mod general;
+mod history;
 mod illustration;
 mod picker_page;
 mod places;
@@ -88,10 +88,10 @@ fn open(app: &adw::Application) {
         pages: RefCell::default(),
     });
     let sections: [(&str, &str, Rc<dyn Page>); 5] = [
-        ("General", "document-open-recent-symbolic", general::General::new(&context)),
+        ("General", "preferences-system-symbolic", general::General::new(&context)),
         ("Places", "video-display-symbolic", places::Places::new(&context)),
         ("Folders", "folder-symbolic", folders::Folders::new(&context)),
-        ("Favorites", mindo::HEART_ICON, favorites::Favorites::new(&context)),
+        ("History", "document-open-recent-symbolic", history::History::new(&context)),
         ("Picker", "input-keyboard-symbolic", picker_page::PickerPage::new(&context)),
     ];
     build(&context, &sections);

@@ -45,7 +45,7 @@ put 644 "$prefix/share/applications" "$staging/$id.Picker.desktop" \
     "$staging/$id.Settings.desktop"
 put 644 "$prefix/share/icons/hicolor/scalable/apps" "$root/data/icons/$id.svg"
 put 644 "$prefix/share/icons/hicolor/symbolic/apps" \
-    "$root/extension/icons/$id-symbolic.svg" "$root/data/icons/$id.heart-symbolic.svg"
+    "$root/extension/icons/$id-symbolic.svg"
 put 644 "$extension" "$root"/extension/*.js*
 put 644 "$extension/icons" "$root"/extension/icons/*.svg
 put 644 "$extension/schemas" "$root"/extension/schemas/*.xml "$staging/gschemas.compiled"

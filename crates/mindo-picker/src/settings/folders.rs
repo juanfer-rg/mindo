@@ -6,7 +6,9 @@ use std::{
 use adw::prelude::*;
 use gtk::glib;
 use mindo::Status;
-use mindo_core::variety;
+use mindo_core::{MAX_FOLDERS, variety};
+
+use crate::bus;
 
 use super::{Context, Page, column, expand, file_name, short};
 
@@ -94,7 +96,11 @@ impl Page for Folders {
             1 => "1 image".into(),
             count => format!("{count} images"),
         };
-        self.group.set_description(Some(&format!("{count}, including the folders inside")));
+        self.group.set_description(Some(&format!(
+            "{count}, including the folders inside. {} of {MAX_FOLDERS} folders in use, \
+             counting the ones of Places.",
+            status.folders_read
+        )));
         if self.shown.borrow().as_ref() == Some(&status.folders) {
             return;
         }
@@ -152,9 +158,23 @@ fn import_from_variety(context: &Rc<Context>) {
         if dialog.choose_future(Some(&context.window)).await != "import" {
             return;
         }
+        let (mut added, mut missing) = (0, Vec::new());
         for (path, _) in choices.iter().filter(|(_, row)| row.is_active()) {
-            let done = format!("Added {}", short(path));
-            context.call_and_say("AddFolder", (path.as_str(),).to_variant(), Some(done));
+            match bus::call("AddFolder", Some((path.as_str(),).to_variant())).await {
+                Ok(()) => added += 1,
+                Err(error) => missing.push(format!("{}\n{error}", short(path))),
+            }
+        }
+        context.refresh();
+        if !missing.is_empty() {
+            let dialog = adw::AlertDialog::builder()
+                .heading("Some Folders Were Not Added")
+                .body(missing.join("\n\n"))
+                .build();
+            dialog.add_response("close", "Close");
+            dialog.present(Some(&context.window));
+        } else if added > 0 {
+            context.say(if added == 1 { "Folder added" } else { "Folders added" });
         }
     });
 }

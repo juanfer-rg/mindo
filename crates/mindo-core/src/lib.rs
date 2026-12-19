@@ -14,7 +14,7 @@ pub mod state;
 pub mod variety;
 
 pub use cache::{Cache, CacheError, Target};
-pub use config::{Config, Order};
+pub use config::{Config, MAX_FOLDERS, Order};
 pub use engine::Engine;
 pub use interval::Interval;
 pub use library::Library;

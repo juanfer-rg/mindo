@@ -458,11 +458,11 @@ fn file(dir: &Path, name: &str) -> PathBuf {
     path
 }
 
-/// 20 general images, 3 in another folder and a favorite apart.
+/// 20 general images, 3 in another folder and another one apart.
 struct Sources {
     general: TempDir,
     other: TempDir,
-    favorites: Vec<PathBuf>,
+    apart: PathBuf,
 }
 
 impl Sources {
@@ -472,8 +472,8 @@ impl Sources {
         for name in ["a/x.jpg", "a/y.jpg", "a/z.jpg"] {
             file(other.path(), name);
         }
-        let favorites = vec![file(other.path(), "fav.jpg")];
-        Self { general, other, favorites }
+        let apart = file(other.path(), "apart.jpg");
+        Self { general, other, apart }
     }
 
     fn folder(&self) -> Source {
@@ -481,7 +481,7 @@ impl Sources {
     }
 
     fn library(&self, sources: &BTreeMap<Slot, Source>) -> Library {
-        Library::scan_with(&[self.general.path().into()], sources.values(), &self.favorites)
+        Library::scan_with(&[self.general.path().into()], sources.values())
     }
 }
 
@@ -506,8 +506,8 @@ fn a_fixed_image_stays_while_the_others_change() {
     assert_eq!(names(&engine), ["01", "x", "03"]);
 
     // An image from the picker only lasts until the next change.
-    engine.set(&workspace(2), &files.favorites[0]).unwrap();
-    assert_eq!(names(&engine), ["01", "fav", "03"]);
+    engine.set(&workspace(2), &files.apart).unwrap();
+    assert_eq!(names(&engine), ["01", "apart", "03"]);
     engine.next(&library);
     assert_eq!(names(&engine)[1], "x");
 
@@ -542,23 +542,26 @@ fn a_folder_only_feeds_its_slot_and_keeps_its_position() {
 
 #[test]
 fn a_source_without_images_uses_the_general_folders() {
-    let mut files = Sources::new();
-    let sources = BTreeMap::from([(workspace(1), Source::Favorites)]);
+    let files = Sources::new();
+    let folder = tempfile::tempdir().unwrap();
+    let only = file(folder.path(), "only.jpg");
+    let sources = BTreeMap::from([(workspace(1), Source::Folder(folder.path().into()))]);
     let mut library = files.library(&sources);
     let mut engine = engine(Mode::Workspace, Order::Sequential, 2, &library);
     engine.set_sources(sources.clone(), &library);
-    assert_eq!(names(&engine)[0], "fav");
+    assert_eq!(names(&engine)[0], "only");
 
     // Damaged: nothing tries to show it again.
-    library.remove(&files.favorites[0]);
-    engine.forget(&files.favorites[0]);
+    library.remove(&only);
+    engine.forget(&only);
     engine.refresh(&library);
     assert_eq!(names(&engine), ["03", "02"]);
-    files.favorites = vec![files.other.path().join("a/y.jpg")];
+    file(folder.path(), "new.jpg");
+    fs::remove_file(&only).unwrap();
     let library = files.library(&sources);
     engine.refresh(&library);
     engine.next(&library);
-    assert_eq!(names(&engine)[0], "y");
+    assert_eq!(names(&engine)[0], "new");
 }
 
 #[test]

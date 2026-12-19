@@ -142,7 +142,7 @@ mod tests {
             wallpapers,
             warnings: Vec::new(),
             picker_blur: true,
-            favorites: Vec::new(),
+            folders_read: 0,
             recent: Vec::new(),
         }
     }

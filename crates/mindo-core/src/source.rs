@@ -12,7 +12,6 @@ pub enum Source {
     /// Always the same one.
     Image(PathBuf),
     Folder(PathBuf),
-    Favorites,
 }
 
 /// The source of one slot, as it is written in the configuration.
@@ -34,8 +33,6 @@ struct Entry {
     image: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     folder: Option<PathBuf>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    favorites: bool,
 }
 
 impl TryFrom<Entry> for Place {
@@ -48,11 +45,10 @@ impl TryFrom<Entry> for Place {
             (None, Some(monitor)) => Slot::Monitor { monitor },
             (None, None) => return Err("a place needs a workspace, a monitor or both".into()),
         };
-        let source = match (entry.image, entry.folder, entry.favorites) {
-            (Some(image), None, false) => Source::Image(checked(image)?),
-            (None, Some(folder), false) => Source::Folder(checked(folder)?),
-            (None, None, true) => Source::Favorites,
-            _ => return Err("a place needs an image, a folder or favorites = true".into()),
+        let source = match (entry.image, entry.folder) {
+            (Some(image), None) => Source::Image(checked(image)?),
+            (None, Some(folder)) => Source::Folder(checked(folder)?),
+            _ => return Err("a place needs an image or a folder".into()),
         };
         Ok(Self { slot, source })
     }
@@ -68,7 +64,6 @@ impl From<Place> for Entry {
         match source {
             Source::Image(image) => entry.image = Some(image),
             Source::Folder(folder) => entry.folder = Some(folder),
-            Source::Favorites => entry.favorites = true,
         }
         entry
     }

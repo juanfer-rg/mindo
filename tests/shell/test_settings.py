@@ -12,12 +12,12 @@ from common import OUT, SERVICE, js, mindo, restart_service, settle, status, sto
 from picker import clear, close_picker, events, until, wait_for, wait_until_usable
 
 UUID = 'mindo@juanfer-rg.github.io'
-SECTIONS = {'General': 69, 'Places': 107, 'Folders': 145, 'Favorites': 183, 'Picker': 221}
+SECTIONS = {'General': 69, 'Places': 107, 'Folders': 145, 'History': 183, 'Picker': 221}
 PER_WORKSPACE, PER_MONITOR, COMBINED = (390, 170), (610, 170), (830, 170)
 AUTOMATIC, NUMBER, UNIT, ORDER = (930, 365), (770, 420), (912, 420), (900, 474)
 FIRST_PLACE = (525, 245)
 IMPORT, REMOVE_FOLDER = (610, 305), (936, 178)
-FIRST_RECENT, FIRST_HEART = (360, 200), (440, 161)
+FIRST_RECENT = (360, 150)
 CHANGE, NO_SHORTCUT, BLUR = (905, 152), (833, 152), (930, 207)
 failures = []
 
@@ -193,10 +193,6 @@ settle()
 check('and the others change', images()[0] == first and not set(images()[1:]) & set(before), (before, images()))
 js('await T.sleep(400)')
 click(FIRST_PLACE)
-press(*['Down'] * 5, 'Return')  # Favorite
-becomes('its image becomes a favorite', lambda: len(status()['favorites']) == 1)
-js('await T.sleep(400)')
-click(FIRST_PLACE)
 press('Return')
 becomes('and free again', lambda: 'source' not in status()['wallpapers'][0], lambda: status()['wallpapers'][0])
 
@@ -213,16 +209,29 @@ click((REMOVE_FOLDER[0], REMOVE_FOLDER[1] + 54))
 becomes('a folder is removed', lambda: len(status()['folders']) == 1, lambda: status()['folders'])
 check('and not its files', os.path.isdir(f'{extra}/on'))
 
-# --- Favorites ---
-go('Favorites')
+# The limit, when there is room for one of two.
+more = [f'{extra}/more-{i}' for i in range(4)]
+for folder in more:
+    os.makedirs(folder, exist_ok=True)
+for folder in more[:3]:
+    mindo('folder', 'add', folder)
+with open(f'{variety}/variety.conf', 'a') as file:
+    file.write(f'src5 = True|folder|{more[3]}\n')
+js('await T.sleep(500)')
+click((IMPORT[0], IMPORT[1] + 3 * 54))
 js('await T.sleep(400)')
-mindo('favorite', 'remove', status()['favorites'][0])
-click((690, 97))                # Recently shown
-click(FIRST_HEART)
-becomes('the heart adds a favorite', lambda: status()['favorites'] == status()['recent'][:1],
-        lambda: (status()['favorites'], status()['recent'][:3]))
-click(FIRST_HEART)
-becomes('and removes it', lambda: not status()['favorites'])
+press('Return')
+becomes('the import stops at five folders',
+        lambda: status()['folders'][1:] == more[:3] + [f'{extra}/on'], lambda: status()['folders'])
+js(f'await T.sleep(800); await T.shot("{OUT}/limit.png")')
+press('Escape')
+for folder in status()['folders'][1:]:
+    mindo('folder', 'remove', folder)
+settle()
+
+# --- History ---
+go('History')
+js('await T.sleep(400)')
 latest = os.path.basename(status()['recent'][0])[:2]
 click(FIRST_RECENT)
 press(*['Down'] * 6, 'Return')  # Everywhere

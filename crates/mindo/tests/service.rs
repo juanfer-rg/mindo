@@ -471,6 +471,54 @@ fn folders_are_managed_from_the_command_line() {
 }
 
 #[test]
+fn at_most_five_folders() {
+    let mut session = Session::new(3);
+    let folders: Vec<String> = (1..=7)
+        .map(|i| {
+            let folder = session.dir.path().join(format!("folder-{i}"));
+            fs::create_dir(&folder).unwrap();
+            fs::copy(session.pictures().join("01.png"), folder.join(format!("{i}1.png"))).unwrap();
+            folder.display().to_string()
+        })
+        .collect();
+    session.write_config("order = \"sequential\"");
+    session.start();
+    // No wallpapers arrive until there is a folder.
+    session.extension().call("SetLayout", &(2u32, &[LAPTOP][..]));
+    for folder in &folders[..4] {
+        session.mindo(&["folder", "add", folder]);
+    }
+    session.mindo(&["place", "folder", &folders[4], "--workspace", "2"]);
+    for arguments in
+        [&["folder", "add", &folders[5]][..], &["place", "folder", &folders[5], "--workspace", "1"]]
+    {
+        let error = session.mindo_fails(arguments);
+        assert!(error.contains("5 folders at most"), "{error}");
+    }
+    let status = session.status();
+    assert_eq!((status.folders.len(), status.folders_read, status.images), (4, 5, 4));
+    assert!(status.wallpapers[0].source.is_none());
+    // A folder inside another is part of it.
+    fs::create_dir(Path::new(&folders[0]).join("inside")).unwrap();
+    session.mindo(&["folder", "add", &format!("{}/inside", folders[0])]);
+    session.stop();
+
+    // A file with more works with the first ones, and tells.
+    session.write_config(&format!("folders = {folders:?}\nfavorites = [\"/old.png\"]"));
+    session.start();
+    let status = session.status();
+    assert_eq!((status.folders.len(), status.folders_read, status.images), (7, 5, 5));
+    let warning = status.warnings.iter().find(|w| w.contains("5 folders at most")).unwrap();
+    assert!(warning.contains(&folders[5]) && warning.contains(&folders[6]), "{warning}");
+    session.mindo(&["interval", "30s"]);
+    session.mindo(&["folder", "remove", &folders[0]]);
+    session.mindo(&["folder", "remove", &folders[1]]);
+    let status = session.status();
+    assert_eq!((status.folders.len(), status.folders_read, status.images), (5, 5, 5));
+    assert!(!status.warnings.iter().any(|w| w.contains("at most")));
+}
+
+#[test]
 fn damaged_files_do_not_stop_the_service() {
     let mut session = Session::new(3);
     fs::create_dir_all(session.state_file().parent().unwrap()).unwrap();
@@ -552,30 +600,21 @@ fn places_have_their_own_images_and_remember_them() {
     let error = session.mindo_fails(&["place", "folder", empty.to_str().unwrap()]);
     assert!(error.contains("no images"), "{error}");
     assert!(session.mindo_fails(&["place", "folder", "/nonexistent"]).contains("cannot use"));
-    assert!(session.mindo_fails(&["place", "favorites"]).contains("no favorites"));
     let error = session.mindo_fails(&["place", "general", "--workspace", "9"]);
     assert!(error.contains("no workspace 9"), "{error}");
 }
 
 #[test]
-fn favorites_and_recent_images() {
+fn recent_images() {
     let mut session = Session::new(9);
     session.start();
     let extension = session.extension();
     extension.set_layout(2, &[LAPTOP]);
     let path = |name: &str| session.pictures().join(name).display().to_string();
-    for name in ["08.png", "06.png", "08.png"] {
-        session.mindo(&["favorite", "add", &path(name)]);
+    for name in ["06.png", "08.png"] {
+        session.mindo(&["set", &path(name), "--workspace", "2"]);
+        extension.next();
     }
-    assert_eq!(session.status().favorites, [path("06.png"), path("08.png")]);
-    assert!(session.mindo_fails(&["favorite", "add", "/nonexistent.png"]).contains("not a file"));
-    session.mindo(&["place", "favorites", "--workspace", "2"]);
-    extension.next();
-    assert_eq!(session.names(), ["01", "06"]);
-    session.mindo(&["favorite", "remove", &path("06.png")]);
-    extension.next();
-    assert_eq!(session.names(), ["01", "08"]);
-    assert!(session.pictures().join("06.png").is_file());
     let recent = session.status().recent;
     assert_eq!(recent, ["08.png", "06.png", "01.png", "02.png"].map(path));
 }

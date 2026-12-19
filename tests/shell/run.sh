@@ -49,7 +49,7 @@ if [[ ${1:-} != --inside ]]; then
     icons=$s/data/icons/hicolor
     mkdir -p "$icons"/{scalable,symbolic}/apps
     cp "$here/../../data/icons/$id.svg" "$icons/scalable/apps/"
-    cp "$here/../../extension/icons/$id-symbolic.svg" "$here/../../data/icons/$id.heart-symbolic.svg" \
+    cp "$here/../../extension/icons/$id-symbolic.svg" \
         "$icons/symbolic/apps/"
     for file in "$s/services/$id".{Picker,Settings}.service "$s/data/applications/$id".{Picker,Settings}.desktop; do
         sed "s|/usr/bin/|$(realpath "$MINDO_BIN")/|" "$here/../../data/${file##*/}" > "$file"

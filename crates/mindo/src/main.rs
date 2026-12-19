@@ -64,10 +64,7 @@ enum Action {
         #[arg(long, global = true, value_name = "CONNECTOR")]
         monitor: Option<String>,
     },
-    /// Manage the favorite images. The files stay where they are
-    #[command(subcommand)]
-    Favorite(FavoriteAction),
-    /// Manage the folders with images
+    /// Manage the folders with images, 5 at most
     #[command(subcommand)]
     Folder(FolderAction),
     /// Open the wallpaper picker
@@ -92,15 +89,6 @@ enum PlaceSource {
     Image { path: PathBuf },
     /// The images in a folder and everything below it
     Folder { path: PathBuf },
-    /// The favorite images
-    Favorites,
-}
-
-#[derive(Subcommand)]
-enum FavoriteAction {
-    Add { image: PathBuf },
-    Remove { image: PathBuf },
-    List,
 }
 
 #[derive(Subcommand)]
@@ -171,12 +159,6 @@ async fn run(action: Action) -> Result<()> {
             return Ok(());
         }
         Action::Autostart { state } => return client.set_autostart(state).await,
-        Action::Favorite(FavoriteAction::List) => {
-            for image in client.status().await?.favorites {
-                println!("{image}");
-            }
-            return Ok(());
-        }
         Action::Picker => return client.open(PICKER_ID, PICKER_PATH).await,
         Action::Settings => return client.open(SETTINGS_ID, SETTINGS_PATH).await,
 
@@ -197,16 +179,9 @@ async fn run(action: Action) -> Result<()> {
                 PlaceSource::General => ("general", String::new()),
                 PlaceSource::Image { path } => ("image", absolute(path)?),
                 PlaceSource::Folder { path } => ("folder", absolute(path)?),
-                PlaceSource::Favorites => ("favorites", String::new()),
             };
             let body = (kind, path, workspace.unwrap_or(0), monitor.unwrap_or_default());
             client.call("SetPlace", &body).await?
-        }
-        Action::Favorite(FavoriteAction::Add { image }) => {
-            client.call("SetFavorite", &(absolute(image)?, true)).await?
-        }
-        Action::Favorite(FavoriteAction::Remove { image }) => {
-            client.call("SetFavorite", &(absolute(image)?, false)).await?
         }
         Action::Folder(FolderAction::Add { path }) => {
             client.call("AddFolder", &(absolute(path)?,)).await?
@@ -353,7 +328,6 @@ fn print_status(status: &Status) {
             None => String::new(),
             Some(Source::Image(_)) => " (fixed)".into(),
             Some(Source::Folder(folder)) => format!(" (from {})", folder.display()),
-            Some(Source::Favorites) => " (from the favorites)".into(),
         };
         println!("  {place}: {}{source}", wallpaper.image);
     }

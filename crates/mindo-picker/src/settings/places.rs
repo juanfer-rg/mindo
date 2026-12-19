@@ -27,7 +27,6 @@ pub struct Places {
 struct Shown {
     mode: Mode,
     wallpapers: Vec<Wallpaper>,
-    favorites: Vec<String>,
 }
 
 impl Places {
@@ -60,7 +59,7 @@ impl Places {
             framed.set_margin_top(8);
             framed.set_margin_bottom(8);
             row.add_prefix(&framed);
-            let button = menu_button(context, wallpaper, &status.favorites);
+            let button = menu_button(context, wallpaper);
             button.set_icon_name("view-more-symbolic");
             button.set_valign(gtk::Align::Center);
             button.add_css_class("flat");
@@ -94,7 +93,7 @@ impl Places {
             let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
             card.append(&thumbnails::framed(&picture, 200));
             card.append(&label);
-            let button = menu_button(context, wallpaper, &status.favorites);
+            let button = menu_button(context, wallpaper);
             button.set_child(Some(&card));
             button.set_tooltip_text(Some(&file_name(&wallpaper.image)));
             button.update_property(&[gtk::accessible::Property::Label(&title(wallpaper))]);
@@ -129,11 +128,7 @@ impl Page for Places {
 
     fn update(&self, status: &Status) {
         let Some(context) = self.context.upgrade() else { return };
-        let new = Shown {
-            mode: status.mode,
-            wallpapers: status.wallpapers.clone(),
-            favorites: status.favorites.clone(),
-        };
+        let new = Shown { mode: status.mode, wallpapers: status.wallpapers.clone() };
         if self.shown.borrow().as_ref() == Some(&new) {
             return;
         }
@@ -161,41 +156,23 @@ impl Page for Places {
 }
 
 /// The button with everything that can be done with one place.
-fn menu_button(
-    context: &Rc<Context>,
-    wallpaper: &Wallpaper,
-    favorites: &[String],
-) -> gtk::MenuButton {
+fn menu_button(context: &Rc<Context>, wallpaper: &Wallpaper) -> gtk::MenuButton {
     let source = gio::Menu::new();
     for (label, kind) in [
         ("General Folders", "general"),
         ("Keep This Wallpaper", "keep"),
         ("Choose an Image…", "image"),
         ("Choose a Folder…", "folder"),
-        ("Favorites", "favorites"),
     ] {
         source.append(Some(label), Some(&format!("place.source::{kind}")));
     }
-    let image = gio::Menu::new();
-    image.append(Some("Favorite"), Some("place.favorite"));
     let menu = gio::Menu::new();
     menu.append_section(Some(&title(wallpaper)), &source);
-    menu.append_section(Some(&file_name(&wallpaper.image)), &image);
 
-    let is_favorite = favorites.contains(&wallpaper.image);
-    let favorite = gio::SimpleAction::new_stateful("favorite", None, &is_favorite.to_variant());
-    let weak = Rc::downgrade(context);
-    let path = wallpaper.image.clone();
-    favorite.connect_activate(move |_, _| {
-        if let Some(context) = weak.upgrade() {
-            context.call("SetFavorite", (path.as_str(), !is_favorite).to_variant());
-        }
-    });
     let kind = match &wallpaper.source {
         None => "general",
         Some(Source::Image(_)) => "keep",
         Some(Source::Folder(_)) => "folder",
-        Some(Source::Favorites) => "favorites",
     };
     let text = Some(glib::VariantTy::STRING);
     let choose = gio::SimpleAction::new_stateful("source", text, &kind.to_variant());
@@ -209,7 +186,6 @@ fn menu_button(
         glib::spawn_future_local(set_source(context, kind, wallpaper.clone()));
     });
     let actions = gio::SimpleActionGroup::new();
-    actions.add_action(&favorite);
     actions.add_action(&choose);
     let button = gtk::MenuButton::builder().menu_model(&menu).build();
     button.insert_action_group("place", Some(&actions));
@@ -246,7 +222,6 @@ fn describe(source: Option<&Source>) -> String {
         None => "General folders".into(),
         Some(Source::Image(_)) => "Fixed image".into(),
         Some(Source::Folder(folder)) => format!("Folder: {}", file_name(&folder.to_string_lossy())),
-        Some(Source::Favorites) => "Favorites".into(),
     }
 }
 

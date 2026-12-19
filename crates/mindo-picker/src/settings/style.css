@@ -9,10 +9,3 @@
   background: alpha(currentColor, 0.1);
   font-weight: 600;
 }
-.over-image {
-  background: rgba(0, 0, 0, 0.55);
-  color: white;
-  min-width: 30px;
-  min-height: 30px;
-  padding: 0;
-}

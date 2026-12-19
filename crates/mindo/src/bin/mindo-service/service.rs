@@ -14,6 +14,7 @@ use mindo_core::{
     Cache, CacheError, Config, Engine, Interval, Library, Mode, MonitorInfo, Order, Place, Slot,
     Source, State, Target,
     cache::{Job, Report, Worker},
+    config::{MAX_FOLDERS, is_inside},
     files::{self, FileError},
     library::expand_home,
 };
@@ -133,6 +134,9 @@ impl Service {
                 (Config::default(), Some(error.to_string()))
             }
         };
+        if let Some(warning) = left_out(&config) {
+            eprintln!("{warning}");
+        }
         let engine = Engine::new(config.mode, config.order, load_state(&state_path)?);
         let cache = Arc::new(Cache::open(&cache_dir, config.cache_limit_bytes())?);
         let prepared = events.clone();
@@ -340,7 +344,6 @@ impl Service {
                     (Ok(slots), source) => self.set_place(&slots, source),
                 }
             }
-            Command::SetFavorite { image, favorite } => self.set_favorite(image.into(), favorite),
         };
         answer_with(&reply, answer);
     }
@@ -411,28 +414,12 @@ impl Service {
                 }
                 Some(Source::Folder(folder))
             }
-            SourceRequest::Favorites if self.config.favorites.is_empty() => {
-                return Err("there are no favorites yet".into());
-            }
-            SourceRequest::Favorites => Some(Source::Favorites),
         };
         self.edit_config(|config| {
             config.places.retain(|place| !slots.contains(&place.slot));
             if let Some(source) = source {
                 let place = |slot: &Slot| Place { slot: slot.clone(), source: source.clone() };
                 config.places.extend(slots.iter().map(place));
-            }
-        })
-    }
-
-    fn set_favorite(&mut self, image: PathBuf, favorite: bool) -> Answer {
-        if favorite && (!image.is_absolute() || !image.is_file()) {
-            return Err(format!("{} is not a file", image.display()));
-        }
-        self.edit_config(|config| {
-            config.favorites.retain(|known| expand_home(known) != image);
-            if favorite {
-                config.favorites.push(image);
             }
         })
     }
@@ -452,7 +439,9 @@ impl Service {
     /// Starts from the file, to respect what the user wrote in it meanwhile.
     fn edit_config(&mut self, edit: impl FnOnce(&mut Config)) -> Answer {
         let mut config = Config::load(&self.config_path).map_err(|error| error.to_string())?;
+        let before = config.clone();
         edit(&mut config);
+        config.check_new_folders(&before)?;
         config.save(&self.config_path).map_err(|error| error.to_string())?;
         self.config_error = None;
 
@@ -463,10 +452,7 @@ impl Service {
             self.timer.restart(self.config.interval.as_duration(), Instant::now());
         }
         let has_new_places = old.places != self.config.places;
-        if has_new_places
-            || old.folders != self.config.folders
-            || old.favorites != self.config.favorites
-        {
+        if has_new_places || old.folders != self.config.folders {
             self.rescan();
         }
         if has_new_places {
@@ -560,7 +546,7 @@ impl Service {
             wallpapers: wallpapers.collect(),
             warnings: self.warnings(),
             picker_blur: self.config.picker_blur,
-            favorites: texts(&self.config.favorites),
+            folders_read: self.config.folders_to_read().len(),
             recent: texts(self.engine.recent()),
         }
     }
@@ -578,6 +564,7 @@ impl Service {
         {
             warnings.push(NO_EXTENSION.to_owned());
         }
+        warnings.extend(left_out(&self.config));
         for problem in self.library.problems() {
             warnings.push(format!("cannot read {}: {}", problem.path.display(), problem.message));
         }
@@ -615,9 +602,13 @@ impl Service {
     }
 
     fn rescan(&mut self) {
-        let Config { folders, places, favorites, .. } = &self.config;
-        let sources = places.iter().map(|place| &place.source);
-        let mut library = Library::scan_with(folders, sources, favorites);
+        let allowed = self.config.folders_to_read();
+        let mut folders = self.config.folders.clone();
+        folders.retain(|folder| is_inside(folder, &allowed));
+        let sources = self.config.places.iter().map(|place| &place.source).filter(
+            |source| !matches!(source, Source::Folder(folder) if !is_inside(folder, &allowed)),
+        );
+        let mut library = Library::scan_with(&folders, sources);
         // A file that has changed deserves another chance.
         self.damaged.retain(|image, stamp| *stamp == file_stamp(image) && library.contains(image));
         for image in self.damaged.keys() {
@@ -883,6 +874,14 @@ fn load_state(path: &Path) -> Result<State, FileError> {
         }
         result => result,
     }
+}
+
+/// The folders over the limit, which only a file edited by hand can have.
+fn left_out(config: &Config) -> Option<String> {
+    let folders = texts(&config.folders_left_out());
+    (!folders.is_empty()).then(|| {
+        format!("Mindo reads {MAX_FOLDERS} folders at most. Not read: {}", folders.join(", "))
+    })
 }
 
 fn sources_of(config: &Config) -> BTreeMap<Slot, Source> {
