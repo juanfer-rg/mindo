@@ -150,7 +150,7 @@ export class Wallpapers {
 
         if (this._active) {
             this._active = false;
-            for (const manager of [...this._managers.keys()])
+            for (const manager of this._liveManagers())
                 manager._updateBackgroundActor();
         }
         for (const background of new Set([...this._shown.values(), ...this._ready.values()]))
@@ -445,11 +445,19 @@ export class Wallpapers {
         return borrowed;
     }
 
+    // When a monitor goes away, the Shell destroys its managers only after
+    // 'monitors-changed'. Until then, redrawing them fails inside the Shell.
+    _liveManagers() {
+        const count = Main.layoutManager.monitors.length;
+        return [...this._managers.keys()].filter(manager => manager._monitorIndex < count);
+    }
+
     // Points every manager at the image of its slot.
     _sync(instant) {
         if (!this._active)
             return;
-        for (const [manager, workspace] of [...this._managers]) {
+        for (const manager of this._liveManagers()) {
+            const workspace = this._managers.get(manager);
             const background = this._backgroundFor(manager, workspace);
             if (!background || manager.backgroundActor.content.background === background)
                 continue;

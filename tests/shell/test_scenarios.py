@@ -4,6 +4,7 @@ Run with DYNAMIC=true.
 """
 import glob
 import os
+import re
 import subprocess
 import sys
 import time
@@ -229,10 +230,21 @@ js(f'{workspaces % 3}; await T.sleep(500); T.go(1); await T.sleep(700)')
 settle()
 
 # --- A monitor that goes away and comes back ---
+def shell_errors():
+    """JS errors that went through Mindo or a background change. With a monitor
+    gone, the Shell logs some of its own, which do not count."""
+    with open(f'{OUT}/shell.log', errors='replace') as log:
+        reports = re.split('JS ERROR|Exception in callback', log.read())[1:]
+    return sum(any(mark in report.split('(gnome-shell:')[0] for mark in ('mindo@', 'background.js'))
+               for report in reports)
+
+
+errors = shell_errors()
 before = expected()
 set_monitors(1)
 check('monitor removed', js('return T.Main.layoutManager.monitors.length') == 1)
 settle()
+check('monitor removed: no errors in the Shell', shell_errors() == errors, shell_errors() - errors)
 after = expected()
 check('monitor removed: the other one keeps its wallpapers',
       after == {(w, 0): before[w, 0] for w in range(3)}, (before, after))
@@ -241,6 +253,15 @@ mindo('next')
 settle()
 set_monitors(2)
 settle()
+js('T.Main.overview.show(); await T.sleep(1500)')
+errors = shell_errors()
+set_monitors(1)
+settle()
+set_monitors(2)
+settle()
+js('T.Main.overview.hide(); await T.sleep(1500)')
+check('monitor removed in the overview: no errors in the Shell', shell_errors() == errors,
+      shell_errors() - errors)
 after = expected()
 check('monitor back: six different wallpapers', len(after) == 6 and len(set(after.values())) == 6, after)
 for w in (0, 2, 1):
