@@ -16,8 +16,10 @@ if [[ $EUID -eq 0 && -z $dest ]]; then
     exit 1
 fi
 
-cargo build --release --locked --manifest-path "$root/Cargo.toml"
-target=$(cargo metadata --manifest-path "$root/Cargo.toml" --no-deps --format-version 1 \
+# Cargo reads its configuration from the current folder up, so build from here.
+cd "$root"
+cargo build --release --locked
+target=$(cargo metadata --no-deps --format-version 1 \
     | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
 
 staging=$(mktemp -d)
