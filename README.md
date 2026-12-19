@@ -5,8 +5,8 @@ a different wallpaper per workspace, per monitor, or per combination of both.
 It is written in Rust, with a small GNOME Shell extension that only draws, and is
 inspired by [Variety](https://github.com/varietywalls/variety).
 
-**Mindo is under development.** It already works from the terminal. The wallpaper
-picker, the settings window and the packages come next.
+**Mindo is under development.** It already works from the terminal and with
+the wallpaper picker. The settings window and the packages come next.
 
 ## Modes
 
@@ -47,6 +47,28 @@ mindo autostart on
 
 `scripts/uninstall.sh` removes everything, and your wallpaper comes back.
 
+## Picker
+
+`Super+W`, or `mindo picker`, opens a full screen carousel with all the images.
+The selected one is previewed behind, with or without blur.
+
+| Action | Keyboard | Mouse |
+|---|---|---|
+| Move | `←` `→`, `Page Up`, `Page Down`, `Home`, `End` | Wheel, slider, or click a card |
+| Search by file name | Type | |
+| Choose the workspace | `↑` `↓` | Buttons |
+| Choose the monitor | `Tab` | Buttons |
+| Apply | `Enter` | Click the central card, or Apply |
+| Pause or resume the automatic changes | `Ctrl+P` | Button |
+| Blur | `Ctrl+B` | Button |
+| Close | `Esc` | Button |
+
+The shortcut belongs to the extension. To change it:
+
+```bash
+gsettings --schemadir /usr/local/share/gnome-shell/extensions/mindo@juanfer-rg.github.io/schemas set org.gnome.shell.extensions.mindo open-picker "['<Super>b']"
+```
+
 ## Commands
 
 | Command | Action |
@@ -58,6 +80,7 @@ mindo autostart on
 | `mindo order sequential` | Choose the order: `random` or `sequential` |
 | `mindo set IMAGE --workspace 2 --monitor eDP-1` | Show an image until the next change. Without the options, everywhere |
 | `mindo folder add PATH` | Manage the folders: `add`, `remove` or `list` |
+| `mindo picker` | Open the picker |
 | `mindo autostart on` | Start with the session, or not: `on` or `off` |
 | `mindo status` | Show the current state. Add `--json` for scripts |
 
@@ -74,7 +97,9 @@ suspended. The lock screen keeps your own wallpaper.
 ## How it works
 
 ```
-mindo (command) ── D-Bus ── mindo-service ── D-Bus ── GNOME Shell extension
+mindo (command) ─┐
+                 ├─ D-Bus ── mindo-service ── D-Bus ── GNOME Shell extension
+mindo-picker ────┘
 ```
 
 The service decides which image goes where, prepares it and then sleeps until the
@@ -86,14 +111,16 @@ of a workspace switch.
 |---|---|
 | `crates/mindo-core` | Modes, configuration, image selection and image cache, without any desktop dependency |
 | `crates/mindo` | The service and the `mindo` command |
+| `crates/mindo-picker` | The picker, with GTK 4 and libadwaita. It only runs while it is open |
 | `extension` | The GNOME Shell extension |
 | `data` | The systemd unit and the D-Bus service file |
 | `tests/shell` | Tests of the extension in an isolated GNOME Shell: see its [README](tests/shell/README.md) |
 
 ## Building
 
-You need a recent stable Rust toolchain. There are no system libraries to
-install. The tests also need `dbus-daemon` and `gsettings`.
+You need a recent stable Rust toolchain. The picker also needs the
+development files of GTK 4 and libadwaita 1.7: `libgtk-4-dev` and
+`libadwaita-1-dev`, and `glib-compile-schemas` to install. The tests also need `dbus-daemon` and `gsettings`.
 
 ```bash
 cargo test
@@ -128,6 +155,7 @@ interval = "15m"        # seconds, minutes or hours: 30s, 15m, 2h. At least 5s
 order = "random"        # random or sequential
 folders = []            # for example ["~/Pictures/Wallpapers"]
 cache_limit_mib = 1024  # at least 64
+picker_blur = true      # the preview of the picker
 ```
 
 ## Image cache
