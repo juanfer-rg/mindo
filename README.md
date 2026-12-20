@@ -4,8 +4,17 @@ A wallpaper changer for GNOME that uses the images you already have. It can show
 a different wallpaper per workspace, per monitor, or per combination of both.
 It is written in Rust, with a small GNOME Shell extension that only draws.
 
-**Mindo is under development.** It already works, with its settings window, its
-button in the top bar and its wallpaper picker.
+![Two monitors and three workspaces with six different wallpapers](docs/screenshots/combined.jpg)
+
+*Two monitors and three workspaces in the `combined` mode. Each row is a workspace.*
+
+**It needs GNOME 50 on a 64-bit PC (amd64): today, Ubuntu 26.04 LTS.**
+[Download the package](https://github.com/juanfer-rg/mindo/releases/latest) and
+follow [the installation](#installing-the-package).
+
+| Picker | Settings |
+|---|---|
+| ![The picker, a carousel with the images](docs/screenshots/picker.jpg) | ![The settings window, with the mode and the time between changes](docs/screenshots/settings-general.jpg) |
 
 ## Modes
 
@@ -34,18 +43,33 @@ The extension uses internal parts of GNOME Shell that change in every version,
 so `apt` refuses the package where GNOME Shell is not 50. To upgrade Ubuntu to a
 version with another GNOME, Mindo has to be removed first, or `apt` removes it.
 
-[Build the package](#building-the-package), and then:
+1. Download `mindo_0.1.0_amd64.deb` from the
+   [latest release](https://github.com/juanfer-rg/mindo/releases/latest).
+2. In a terminal, in the folder where you downloaded it:
+
+   ```bash
+   sudo apt install ./mindo_0.1.0_amd64.deb
+   ```
+
+To check the download first, get `SHA256SUMS` from the same page:
 
 ```bash
-sudo apt install ./dist/mindo_0.1.0_amd64.deb
+sha256sum -c SHA256SUMS
 ```
+
+You can also [build the package](#building-the-package) yourself.
+
+### First steps
 
 The package does not change the settings of any user. Each one turns Mindo on
 once:
 
 1. Log out and in again, so that GNOME Shell finds the extension.
 2. Open **Mindo** from the applications and press **Turn On**.
-3. Choose your folders and, in General, **Start With the Session**.
+3. In Folders, add the ones with your images.
+4. In General, choose the mode and turn on **Start With the Session**.
+
+### Upgrading and removing
 
 With a newer package, the service restarts by itself. GNOME Shell keeps the
 previous extension until you log out.
@@ -107,8 +131,12 @@ places. The folders inside another one are part of it and do not count. If the
 configuration file has more, Mindo reads the first 5 and tells which ones it
 leaves out, without removing them from the file.
 
+![The places of two monitors and three workspaces](docs/screenshots/settings-places.jpg)
+
 The button in the top bar shows the previous or the next wallpapers, pauses the
 changes, and opens the picker and the settings.
+
+![The menu of the button in the top bar](docs/screenshots/menu.jpg)
 
 ## Picker
 
@@ -178,6 +206,7 @@ of a workspace switch.
 | `extension` | The GNOME Shell extension, with the button and the shortcut |
 | `data` | The icons, the launchers, the systemd unit and the D-Bus service files |
 | `debian` | The Debian package |
+| `docs/screenshots` | The images of this README, with landscapes drawn for it |
 | `tests/package` | Tests of the package in disposable containers |
 | `tests/shell` | Tests of the extension in an isolated GNOME Shell: see its [README](tests/shell/README.md) |
 
@@ -219,6 +248,12 @@ that other systems refuse it, and runs the tests of the extension on it:
 
 ```bash
 tests/package/run.sh dist/mindo_0.1.0_amd64.deb
+```
+
+To install the one that you built:
+
+```bash
+sudo apt install ./dist/mindo_0.1.0_amd64.deb
 ```
 
 ## Files
@@ -264,4 +299,4 @@ pixels.
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE), also for the screenshots and their landscapes.
