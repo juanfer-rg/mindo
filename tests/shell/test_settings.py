@@ -16,7 +16,7 @@ SECTIONS = {'General': 69, 'Places': 107, 'Folders': 145, 'History': 183, 'Picke
 PER_WORKSPACE, PER_MONITOR, COMBINED = (390, 170), (610, 170), (830, 170)
 AUTOMATIC, NUMBER, UNIT, ORDER = (930, 365), (770, 420), (912, 420), (900, 474)
 FIRST_PLACE = (525, 245)
-IMPORT, REMOVE_FOLDER = (610, 305), (936, 178)
+REMOVE_FOLDER = (936, 178)
 FIRST_RECENT = (360, 150)
 CHANGE, NO_SHORTCUT, BLUR = (905, 152), (833, 152), (930, 207)
 failures = []
@@ -83,14 +83,8 @@ def images():
     return [os.path.basename(w['image'])[:2] for w in status()['wallpapers']]
 
 
-variety = f"{os.environ['XDG_CONFIG_HOME']}/variety"
-extra = f"{os.environ['WORK']}/variety"
-os.makedirs(variety)
-for name in ('on', 'off'):
-    os.makedirs(f'{extra}/{name}', exist_ok=True)
-original = (f'src1 = False|folder|{extra}/off\nsrc2 = True|folder|{extra}/on\n'
-            f'src3 = True|bing|Bing\nsrc4 = True|folder|{extra}/gone\n')
-open(f'{variety}/variety.conf', 'w').write(original)
+extra = f"{os.environ['WORK']}/folders"
+os.makedirs(f'{extra}/more', exist_ok=True)
 
 # The virtual devices have to exist before the programs that use them.
 js('''await T.sleep(1500); T.Main.overview.hide(); await T.sleep(800);
@@ -198,36 +192,12 @@ becomes('and free again', lambda: 'source' not in status()['wallpapers'][0], lam
 
 # --- Folders ---
 go('Folders')
-click(IMPORT)
-js('await T.sleep(400)')
-press('Return')
-becomes('only the folder in use is imported from Variety',
-        lambda: status()['folders'][1:] == [f'{extra}/on'], lambda: status()['folders'])
-check('and Variety keeps its configuration', open(f'{variety}/variety.conf').read() == original)
+mindo('folder', 'add', f'{extra}/more')
+settle()
 js('await T.sleep(500)')
 click((REMOVE_FOLDER[0], REMOVE_FOLDER[1] + 54))
 becomes('a folder is removed', lambda: len(status()['folders']) == 1, lambda: status()['folders'])
-check('and not its files', os.path.isdir(f'{extra}/on'))
-
-# The limit, when there is room for one of two.
-more = [f'{extra}/more-{i}' for i in range(4)]
-for folder in more:
-    os.makedirs(folder, exist_ok=True)
-for folder in more[:3]:
-    mindo('folder', 'add', folder)
-with open(f'{variety}/variety.conf', 'a') as file:
-    file.write(f'src5 = True|folder|{more[3]}\n')
-js('await T.sleep(500)')
-click((IMPORT[0], IMPORT[1] + 3 * 54))
-js('await T.sleep(400)')
-press('Return')
-becomes('the import stops at five folders',
-        lambda: status()['folders'][1:] == more[:3] + [f'{extra}/on'], lambda: status()['folders'])
-js(f'await T.sleep(800); await T.shot("{OUT}/limit.png")')
-press('Escape')
-for folder in status()['folders'][1:]:
-    mindo('folder', 'remove', folder)
-settle()
+check('and not its files', os.path.isdir(f'{extra}/more'))
 
 # --- History ---
 go('History')

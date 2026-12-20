@@ -2,8 +2,7 @@
 
 A wallpaper changer for GNOME that uses the images you already have. It can show
 a different wallpaper per workspace, per monitor, or per combination of both.
-It is written in Rust, with a small GNOME Shell extension that only draws, and is
-inspired by [Variety](https://github.com/varietywalls/variety).
+It is written in Rust, with a small GNOME Shell extension that only draws.
 
 **Mindo is under development.** It already works, with its settings window, its
 button in the top bar and its wallpaper picker. The packages come next.
@@ -50,7 +49,7 @@ Open them from the applications, from the button in the top bar or with
 |---|---|
 | General | The mode, the time between changes, the order, and starting with the session |
 | Places | What each workspace, monitor or combination of both shows: the general folders, a fixed image, or a folder of its own |
-| Folders | The general folders, 5 at most. It can also import the local folders of Variety, without changing anything there |
+| Folders | The general folders, 5 at most |
 | History | The images shown lately, to show one again |
 | Picker | Its shortcut, or none, and the blur |
 

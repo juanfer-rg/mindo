@@ -11,7 +11,6 @@ pub mod monitor;
 pub mod slot;
 pub mod source;
 pub mod state;
-pub mod variety;
 
 pub use cache::{Cache, CacheError, Target};
 pub use config::{Config, MAX_FOLDERS, Order};

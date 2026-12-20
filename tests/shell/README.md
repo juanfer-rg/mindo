@@ -17,7 +17,7 @@ tests/shell/run.sh /tmp/mindo-work /tmp/mindo-images python3 tests/shell/test_mo
 | `test_modes.py` | The image shown on the desktop, in the workspace switch and in the overview, in the three modes |
 | `test_scenarios.py` | Dynamic workspaces, gestures, changes in the middle of an animation, monitors that come and go, restarts of the service, disabling. Run it with `DYNAMIC=true` |
 | `test_picker.py` | The picker: every slot in every mode with the keyboard alone, and every slot of the combined mode with the mouse alone |
-| `test_settings.py` | The button, the settings window, the shortcut and the import from Variety |
+| `test_settings.py` | The button, the settings window and the shortcut |
 | `measure_settings.py` | Opening time, memory and idle CPU of the settings window, and the menu of the button. Run it with real images and `CACHE=…` |
 | `measure.py` | Memory, CPU and frame timing. Run it with real images: `FOLDER=… ORDER=random` |
 | `measure_overview.py` | Frame timing of the overview with and without Mindo, in alternate rounds |

@@ -51,7 +51,6 @@ pub enum Event {
     FoldersChanged,
     DisksChanged,
     MonitorsChanged,
-    Variety(bool),
     Stop,
 }
 
@@ -114,7 +113,6 @@ pub struct Service {
     sent: Vec<Row>,
     timer: Timer,
     locked: bool,
-    variety: bool,
     /// Whether to tell that the status may be different.
     touched: bool,
     deadlines: Deadlines,
@@ -168,7 +166,6 @@ impl Service {
             output: Output::None,
             sent: Vec::new(),
             locked: false,
-            variety: false,
             touched: false,
             deadlines: Deadlines {
                 without_extension: Some(now + EXTENSION_GRACE),
@@ -246,13 +243,6 @@ impl Service {
                 if matches!(self.output, Output::Spanned { .. }) {
                     self.show_without_extension();
                 }
-            }
-            Event::Variety(running) => {
-                if running && !self.variety {
-                    eprintln!("{VARIETY_WARNING}");
-                    bus::notify(&self.bus, "Variety is also running", VARIETY_WARNING);
-                }
-                self.variety = running;
             }
             Event::Stop => {}
         }
@@ -553,9 +543,6 @@ impl Service {
 
     fn warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
-        if self.variety {
-            warnings.push(VARIETY_WARNING.to_owned());
-        }
         warnings.extend(self.config_error.clone());
         warnings.extend(self.storage_error.clone());
         if self.library.is_empty() {
@@ -857,8 +844,6 @@ impl Service {
 
 const NO_EXTENSION: &str = "the GNOME Shell extension is not active, \
     and without it only monitor mode works";
-const VARIETY_WARNING: &str = "Variety also changes the wallpaper. \
-    Close it, or turn off its automatic changes, so that they do not compete.";
 
 /// A damaged file is set aside: losing the position in the order is better
 /// than not working.

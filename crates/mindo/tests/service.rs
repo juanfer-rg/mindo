@@ -1,5 +1,5 @@
 //! Runs the real programs on a private bus, with their own folders. The test
-//! plays the part of the extension, of GNOME's monitor service and of Variety.
+//! plays the part of the extension and of GNOME's monitor service.
 
 use std::{
     collections::HashMap,
@@ -646,29 +646,6 @@ fn tells_when_the_status_changes() {
     // Otherwise whoever asks when it changes would never stop asking.
     session.status();
     assert!(signals.recv_timeout(short).is_err());
-}
-
-struct Variety;
-
-#[interface(name = "com.peterlevi.Variety")]
-impl Variety {}
-
-#[test]
-fn warns_about_variety() {
-    let mut session = Session::new(3);
-    session.start();
-    session.extension().set_layout(1, &[LAPTOP]);
-    assert!(!session.mindo(&["next"]).contains("Variety"));
-    let variety = zbus::block_on(
-        connection::Builder::address(session.address.as_str())
-            .serve_at("/com/peterlevi/Variety", Variety)
-            .name("com.peterlevi.Variety")
-            .build(),
-    )
-    .unwrap();
-    wait_for("the warning", || session.mindo(&["next"]).contains("Variety"));
-    drop(variety);
-    wait_for("no warning", || session.status().warnings.is_empty());
 }
 
 // --- Without the extension ---

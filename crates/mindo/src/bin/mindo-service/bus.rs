@@ -2,7 +2,6 @@
 //! answer. It keeps no state.
 
 use std::{
-    collections::HashMap,
     future::poll_fn,
     pin::Pin,
     sync::mpsc::Sender,
@@ -10,13 +9,11 @@ use std::{
     thread,
 };
 
-use mindo::{BUS_NAME, CONTROL_INTERFACE, ICON, OBJECT_PATH, SHELL_INTERFACE};
+use mindo::{BUS_NAME, CONTROL_INTERFACE, OBJECT_PATH, SHELL_INTERFACE};
 use mindo_core::MonitorInfo;
 use zbus::{Connection, MessageStream, connection, fdo, interface};
 
 use crate::service::Event;
-
-pub const VARIETY_NAME: &str = "com.peterlevi.Variety";
 
 /// What a client asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -267,19 +264,6 @@ pub fn send_changed(connection: &Connection) {
     let _ = zbus::block_on(signal);
 }
 
-/// A desktop notification. It does not matter if it cannot be shown.
-pub fn notify(connection: &Connection, title: &str, text: &str) {
-    let (actions, hints) = (Vec::<&str>::new(), HashMap::<&str, zbus::Variant>::new());
-    let body = ("Mindo", 0u32, ICON, title, text, actions, hints, -1i32);
-    let _ = zbus::block_on(connection.call_method(
-        Some("org.freedesktop.Notifications"),
-        "/org/freedesktop/Notifications",
-        Some("org.freedesktop.Notifications"),
-        "Notify",
-        &body,
-    ));
-}
-
 /// Forwards what happens on the bus. Ends with the connection.
 async fn watch(connection: &Connection, events: &Sender<Event>) {
     if let Err(error) = try_watch(connection, events).await {
@@ -289,12 +273,6 @@ async fn watch(connection: &Connection, events: &Sender<Event>) {
 }
 
 async fn try_watch(connection: &Connection, events: &Sender<Event>) -> zbus::Result<()> {
-    let owner_changed = format!(
-        "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',\
-         member='NameOwnerChanged',arg0='{VARIETY_NAME}'"
-    );
-    let mut variety =
-        MessageStream::for_match_rule(owner_changed.as_str(), connection, None).await?;
     let mut monitors = MessageStream::for_match_rule(
         "type='signal',interface='org.gnome.Mutter.DisplayConfig',member='MonitorsChanged'",
         connection,
@@ -302,31 +280,12 @@ async fn try_watch(connection: &Connection, events: &Sender<Event>) -> zbus::Res
     )
     .await?;
 
-    let running = fdo::DBusProxy::new(connection)
-        .await?
-        .name_has_owner(VARIETY_NAME.try_into()?)
-        .await
-        .unwrap_or(false);
-    if running {
-        let _ = events.send(Event::Variety(true));
-    }
-    loop {
-        let event = poll_fn(|context| {
-            if let Poll::Ready(message) = poll_next(&mut variety, context) {
-                let owner = message.map(|message| {
-                    let body = message.body().deserialize::<(String, String, String)>();
-                    body.is_ok_and(|(_, _, owner)| !owner.is_empty())
-                });
-                return Poll::Ready(owner.map(Event::Variety));
-            }
-            poll_next(&mut monitors, context).map(|message| message.map(|_| Event::MonitorsChanged))
-        })
-        .await;
-        let Some(event) = event else { return Ok(()) };
-        if events.send(event).is_err() {
-            return Ok(());
+    while poll_fn(|context| poll_next(&mut monitors, context)).await.is_some() {
+        if events.send(Event::MonitorsChanged).is_err() {
+            break;
         }
     }
+    Ok(())
 }
 
 /// The next message; `None` when the connection is over.
