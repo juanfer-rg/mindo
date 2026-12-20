@@ -5,7 +5,7 @@ a different wallpaper per workspace, per monitor, or per combination of both.
 It is written in Rust, with a small GNOME Shell extension that only draws.
 
 **Mindo is under development.** It already works, with its settings window, its
-button in the top bar and its wallpaper picker. The packages come next.
+button in the top bar and its wallpaper picker.
 
 ## Modes
 
@@ -20,6 +20,52 @@ The wallpaper of a workspace belongs to its position: 1, 2, 3…
 Mindo needs GNOME Shell 50 for its extension. Without the extension, only the
 `monitor` mode works: Mindo joins one image per monitor into a single one, and
 puts your wallpaper back when it stops.
+
+## Installing the package
+
+| System | GNOME Shell | Package |
+|---|---|---|
+| Ubuntu 26.04 LTS, 64-bit PC (amd64) | 50 | Yes |
+| Ubuntu 26.10, Debian testing | 51 | Not yet |
+| Debian 13 | 48 | No |
+| Ubuntu 24.04 LTS, Debian 12 | 46, 43 | No |
+
+The extension uses internal parts of GNOME Shell that change in every version,
+so `apt` refuses the package where GNOME Shell is not 50. To upgrade Ubuntu to a
+version with another GNOME, Mindo has to be removed first, or `apt` removes it.
+
+[Build the package](#building-the-package), and then:
+
+```bash
+sudo apt install ./dist/mindo_0.1.0_amd64.deb
+```
+
+The package does not change the settings of any user. Each one turns Mindo on
+once:
+
+1. Log out and in again, so that GNOME Shell finds the extension.
+2. Open **Mindo** from the applications and press **Turn On**.
+3. Choose your folders and, in General, **Start With the Session**.
+
+With a newer package, the service restarts by itself. GNOME Shell keeps the
+previous extension until you log out.
+
+To remove it:
+
+```bash
+sudo apt remove mindo
+```
+
+The service stops and your wallpaper comes back. The button stays in the top bar
+until you log out. Your settings stay, also with `purge`, so installing it again
+continues where you left it. `/usr/share/doc/mindo/README.Debian` tells how to
+delete them too.
+
+### If you installed it from the source
+
+The copy in `/usr/local` goes before the package, and the package warns about
+it. Remove it with `scripts/uninstall.sh`, without `--purge`, then log out and in
+again and turn Mindo on. Your settings stay.
 
 ## Installing from the source
 
@@ -131,6 +177,8 @@ of a workspace switch.
 | `crates/mindo-picker` | The picker and the settings window, with GTK 4 and libadwaita. They only run while they are open |
 | `extension` | The GNOME Shell extension, with the button and the shortcut |
 | `data` | The icons, the launchers, the systemd unit and the D-Bus service files |
+| `debian` | The Debian package |
+| `tests/package` | Tests of the package in disposable containers |
 | `tests/shell` | Tests of the extension in an isolated GNOME Shell: see its [README](tests/shell/README.md) |
 
 ## Building
@@ -154,6 +202,24 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 To keep the build files somewhere else, set `CARGO_TARGET_DIR`.
+
+### Building the package
+
+With `podman` or `docker`, and without installing anything else. It builds the
+last commit in a clean Ubuntu 26.04 container, checks the package with `lintian`
+and leaves it in `dist`:
+
+```bash
+scripts/build-deb.sh
+```
+
+To test it in disposable containers, with `podman` and Python 3 with Pillow. It
+installs, upgrades, removes and purges the package with several users, checks
+that other systems refuse it, and runs the tests of the extension on it:
+
+```bash
+tests/package/run.sh dist/mindo_0.1.0_amd64.deb
+```
 
 ## Files
 
