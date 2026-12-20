@@ -9,28 +9,26 @@ It is written in Rust, with a small GNOME Shell extension that only draws.
 *Two monitors and three workspaces in the `combined` mode. Each row is a workspace.*
 
 **It needs GNOME 50 on a 64-bit PC (amd64): today, Ubuntu 26.04 LTS.**
-[Download the package](https://github.com/juanfer-rg/mindo/releases/latest) and
-follow [the installation](#installing-the-package).
+The packages are in [Releases](https://github.com/juanfer-rg/mindo/releases):
+see [Install](#install).
 
 | Picker | Settings |
 |---|---|
 | ![The picker, a carousel with the images](docs/screenshots/picker.jpg) | ![The settings window, with the mode and the time between changes](docs/screenshots/settings-general.jpg) |
 
-## Modes
+## Features
 
-| Mode | Wallpapers | With 2 monitors and 3 workspaces |
-|---|---|---|
-| `workspace` | One per workspace, the same on every monitor | 3 |
-| `monitor` | One per monitor, the same on every workspace | 2 |
-| `combined` | One per workspace and monitor | 6 |
+- **Your images:** JPEG and PNG from up to 5 folders, with the ones inside them.
+- **Three modes:** a wallpaper per workspace, per monitor, or per combination of
+  both. Each place can have a fixed image or a folder of its own.
+- **Automatic changes:** from every 5 seconds to hours, in random order or by
+  name, with pause.
+- **Picker:** a full screen carousel with search, opened with `Super+W`.
+- **At hand:** a button in the top bar, a settings window and the `mindo` command.
+- **Light:** the images are reduced to the size of each monitor before they are
+  shown.
 
-The wallpaper of a workspace belongs to its position: 1, 2, 3…
-
-Mindo needs GNOME Shell 50 for its extension. Without the extension, only the
-`monitor` mode works: Mindo joins one image per monitor into a single one, and
-puts your wallpaper back when it stops.
-
-## Installing the package
+## Install
 
 | System | GNOME Shell | Package |
 |---|---|---|
@@ -43,15 +41,15 @@ The extension uses internal parts of GNOME Shell that change in every version,
 so `apt` refuses the package where GNOME Shell is not 50. To upgrade Ubuntu to a
 version with another GNOME, Mindo has to be removed first, or `apt` removes it.
 
-1. Download `mindo_0.1.0_amd64.deb` from the
-   [latest release](https://github.com/juanfer-rg/mindo/releases/latest).
+1. Download `mindo_<version>_amd64.deb` from
+   [Releases](https://github.com/juanfer-rg/mindo/releases).
 2. In a terminal, in the folder where you downloaded it:
 
    ```bash
-   sudo apt install ./mindo_0.1.0_amd64.deb
+   sudo apt install ./mindo_<version>_amd64.deb
    ```
 
-To check the download first, get `SHA256SUMS` from the same page:
+To check the download first, get `SHA256SUMS` from the same release:
 
 ```bash
 sha256sum -c SHA256SUMS
@@ -91,7 +89,21 @@ The copy in `/usr/local` goes before the package, and the package warns about
 it. Remove it with `scripts/uninstall.sh`, without `--purge`, then log out and in
 again and turn Mindo on. Your settings stay.
 
-## Installing from the source
+## Modes
+
+| Mode | Wallpapers | With 2 monitors and 3 workspaces |
+|---|---|---|
+| `workspace` | One per workspace, the same on every monitor | 3 |
+| `monitor` | One per monitor, the same on every workspace | 2 |
+| `combined` | One per workspace and monitor | 6 |
+
+The wallpaper of a workspace belongs to its position: 1, 2, 3…
+
+Mindo needs GNOME Shell 50 for its extension. Without the extension, only the
+`monitor` mode works: Mindo joins one image per monitor into a single one, and
+puts your wallpaper back when it stops.
+
+## Install from the source
 
 For the whole system, under `/usr/local`. The script builds Mindo as your user
 and asks for your password only to copy the files:
@@ -247,14 +259,30 @@ installs, upgrades, removes and purges the package with several users, checks
 that other systems refuse it, and runs the tests of the extension on it:
 
 ```bash
-tests/package/run.sh dist/mindo_0.1.0_amd64.deb
+tests/package/run.sh dist/mindo_<version>_amd64.deb
 ```
 
 To install the one that you built:
 
 ```bash
-sudo apt install ./dist/mindo_0.1.0_amd64.deb
+sudo apt install ./dist/mindo_<version>_amd64.deb
 ```
+
+### Publishing a version
+
+Change the version in `Cargo.toml` and `debian/changelog`, describe it in
+`CHANGELOG.md`, write its notes in `docs/releases/<version>.md`, and push a tag:
+
+```bash
+git tag v<version>
+```
+
+```bash
+git push origin v<version>
+```
+
+[`release.yml`](.github/workflows/release.yml) builds and tests it, and leaves
+the package and its checksum in a draft release, to review and publish.
 
 ## Files
 

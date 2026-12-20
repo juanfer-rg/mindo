@@ -1,0 +1,44 @@
+name: Release
+
+# A tag like v0.1.0 builds and tests everything, and leaves the package in a
+# draft release, with the notes of docs/releases.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mindo-deb
+          path: packages
+
+      - name: The tag matches the version, and has notes
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          test "$version" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test -f "packages/mindo_${version}_amd64.deb"
+          test -f "docs/releases/$version.md"
+
+      - name: Checksum
+        working-directory: packages
+        run: sha256sum ./*.deb | sed 's|\./||' | tee SHA256SUMS
+
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag
+          --title "Mindo ${GITHUB_REF_NAME#v}"
+          --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"
+          packages/*.deb packages/SHA256SUMS
