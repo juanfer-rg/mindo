@@ -12,6 +12,7 @@
 #   FOLDER      folder for the wallpapers   (default IMAGES/wallpapers)
 #   CACHE       folder with prepared images to copy, to start with them
 #   MINDO_BIN   folder with the programs    (default: the release build)
+#   INSTALLED   true to test the copy installed in /usr instead of this one
 #   MODE        initial mode                (default "combined")
 #   ORDER       order of the images         (default "sequential")
 #   MONITORS    virtual monitors            (default "1920x1080 1920x1080")
@@ -25,6 +26,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 if [[ ${1:-} != --inside ]]; then
     work=$(realpath -m "$1"); images=$(realpath "$2"); shift 2
+    [[ ${INSTALLED:-} = true ]] && MINDO_BIN=/usr/bin
     if [[ -z ${MINDO_BIN:-} ]]; then
         cargo build --quiet --release --manifest-path "$here/../../Cargo.toml"
         MINDO_BIN=$(cargo metadata --manifest-path "$here/../../Cargo.toml" --no-deps --format-version 1 \
@@ -43,17 +45,22 @@ if [[ ${1:-} != --inside ]]; then
 
     [[ -n ${CACHE:-} ]] && cp -r "$CACHE" "$s/cache/mindo"
 
-    cp -r "$here/../../extension" "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io"
-    glib-compile-schemas "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io/schemas"
     id=io.github.juanfer_rg.Mindo
-    icons=$s/data/icons/hicolor
-    mkdir -p "$icons"/{scalable,symbolic}/apps
-    cp "$here/../../data/icons/$id.svg" "$icons/scalable/apps/"
-    cp "$here/../../extension/icons/$id-symbolic.svg" \
-        "$icons/symbolic/apps/"
-    for file in "$s/services/$id".{Picker,Settings}.service "$s/data/applications/$id".{Picker,Settings}.desktop; do
-        sed "s|/usr/bin/|$(realpath "$MINDO_BIN")/|" "$here/../../data/${file##*/}" > "$file"
-    done
+    if [[ ${INSTALLED:-} = true ]]; then
+        # Not the one of the service: the tests start and stop it themselves.
+        cp /usr/share/dbus-1/services/$id.{Picker,Settings}.service "$s/services/"
+    else
+        cp -r "$here/../../extension" "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io"
+        glib-compile-schemas "$s/data/gnome-shell/extensions/mindo@juanfer-rg.github.io/schemas"
+        icons=$s/data/icons/hicolor
+        mkdir -p "$icons"/{scalable,symbolic}/apps
+        cp "$here/../../data/icons/$id.svg" "$icons/scalable/apps/"
+        cp "$here/../../extension/icons/$id-symbolic.svg" \
+            "$icons/symbolic/apps/"
+        for file in "$s/services/$id".{Picker,Settings}.service "$s/data/applications/$id".{Picker,Settings}.desktop; do
+            sed "s|/usr/bin/|$(realpath "$MINDO_BIN")/|" "$here/../../data/${file##*/}" > "$file"
+        done
+    fi
     for uuid in mindo-test-driver@juanfer-rg.github.io ${EXTENSIONS:-}; do
         for dir in ${EXTENSION_DIR:+"$EXTENSION_DIR"} "$here" "$HOME/.local/share/gnome-shell/extensions" /usr/share/gnome-shell/extensions; do
             if [[ -d $dir/$uuid ]]; then
