@@ -4,6 +4,7 @@ The positions of the buttons are the ones on a 1920x1080 monitor.
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -214,6 +215,37 @@ settle()
 open_picker()
 check('the shortcut comes back with the extension', len(windows()) == 1)
 close_picker()
+
+# --- Names of any length ---
+def slider():
+    """The first and the last pixel of the slider, over a preview of one colour."""
+    central()
+    image = Image.open(f'{OUT}/picker.png').convert('RGB')
+    row = [image.getpixel((x, 942)) for x in range(200, 1720)]
+    marked = [x for x, pixel in enumerate(row, 200) if max(abs(a - b) for a, b in zip(pixel, row[0])) > 12]
+    return marked[0], marked[-1]
+
+
+folder = f'{OUT}/names'
+os.makedirs(folder, exist_ok=True)
+for name in ('x1', 'x2', 'x3-' + 'a-very-long-name-' * 8, 'x4'):
+    shutil.copy(f'{os.path.dirname(os.path.abspath(sys.argv[-1]))}/wallpapers/03.png', f'{folder}/{name}.png')
+for mode in ('workspace', 'combined'):
+    mindo('mode', mode)
+    mindo('folder', 'add', folder)
+    settle()
+    open_picker()
+    search('x')
+    press('Right')
+    short = slider()
+    press('Right')
+    long = slider()
+    image = Image.open(f'{OUT}/picker.png').convert('RGB')
+    edges = [image.getpixel((x, y)) for x in (*range(200, 500), *range(1420, 1720)) for y in range(870, 895)]
+    check(f'{mode} mode: the slider does not depend on the name', short == long and short[1] - short[0] > 600,
+          (short, long))
+    check(f'{mode} mode: a long name is shortened', max(map(min, edges)) < 150, max(map(min, edges)))
+    close_picker()
 
 errors = [line for line in open(f'{OUT}/shell.log') if re.search('JS ERROR|Mindo:|mindo@.*(rror|arning)', line)]
 check('no errors in the Shell', not errors, errors[:5])

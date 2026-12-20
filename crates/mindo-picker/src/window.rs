@@ -25,6 +25,7 @@ const CSS: &str = include_str!("style.css");
 const RETRY_SECONDS: u64 = 1;
 const RETRIES: u32 = 8;
 const MESSAGE_TIME: Duration = Duration::from_secs(4);
+const SLIDER_WIDTH: i32 = 700;
 const PAGE: isize = 10;
 
 struct Picker {
@@ -171,9 +172,12 @@ impl Picker {
         let (name, detail) = (label("name"), label("detail"));
         name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
         name.set_max_width_chars(60);
+        name.set_halign(gtk::Align::Center);
         let slider = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 1.0);
         slider.set_focusable(false);
-        slider.set_width_request(420);
+        // Its own width: the one of the column depends on the name of the image.
+        slider.set_halign(gtk::Align::Center);
+        slider.set_width_request(SLIDER_WIDTH);
         slider.update_property(&[gtk::accessible::Property::Label("Position")]);
 
         let destinations = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -191,7 +195,6 @@ impl Picker {
         let hints = label("hints");
         hints.set_margin_top(10);
         let bottom = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        bottom.set_halign(gtk::Align::Center);
         bottom.set_valign(gtk::Align::End);
         bottom.set_margin_bottom(28);
         // It always takes its place, so that nothing moves when it appears.
