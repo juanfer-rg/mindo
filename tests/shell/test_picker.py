@@ -221,9 +221,13 @@ def slider():
     """The first and the last pixel of the slider, over a preview of one colour."""
     central()
     image = Image.open(f'{OUT}/picker.png').convert('RGB')
-    row = [image.getpixel((x, 942)) for x in range(200, 1720)]
-    marked = [x for x, pixel in enumerate(row, 200) if max(abs(a - b) for a, b in zip(pixel, row[0])) > 12]
-    return marked[0], marked[-1]
+    widest = (0, 0)
+    for y in range(930, 960):  # Its height depends on the fonts of the system.
+        row = [image.getpixel((x, y)) for x in range(200, 1720)]
+        marked = [x for x, pixel in enumerate(row, 200) if max(abs(a - b) for a, b in zip(pixel, row[0])) > 12]
+        if marked and marked[-1] - marked[0] > widest[1] - widest[0]:
+            widest = marked[0], marked[-1]
+    return widest
 
 
 folder = f'{OUT}/names'
