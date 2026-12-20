@@ -8,3 +8,6 @@ Categories=GNOME;GTK;Utility;
 Keywords=wallpaper;background;picker;
 DBusActivatable=true
 StartupNotify=true
+# Opened from the launcher of Mindo, the top bar or the shortcut. GNOME needs
+# this file for the name and the icon of the window.
+NoDisplay=true

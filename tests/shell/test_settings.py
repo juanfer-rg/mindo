@@ -8,6 +8,8 @@ import re
 import subprocess
 import sys
 
+from gi.repository import Gio
+
 from common import OUT, SERVICE, js, mindo, restart_service, settle, status, stop_service
 from picker import clear, close_picker, events, until, wait_for, wait_until_usable
 
@@ -257,6 +259,18 @@ js('await T.sleep(600)')
 check('there is a single window', window()[0] == pid)
 js('global.get_window_actors().map(a => a.meta_window).find(w => w.get_pid() === %d).delete(global.get_current_time())' % pid)
 becomes('closing the window ends the program', lambda: not os.path.exists(f'/proc/{pid}'))
+
+# --- The launcher ---
+shown = [app.get_name() for app in Gio.AppInfo.get_all() if 'Mindo' in app.get_id() and app.should_show()]
+check('there is a single launcher', shown == ['Mindo'], shown)
+clear()
+js('''const { default: Shell } = await import('gi://Shell');
+    Shell.AppSystem.get_default().lookup_app('io.github.juanfer_rg.Mindo.Settings.desktop')
+        .launch_action('picker', 0, -1);''')
+wait_for('complete')
+wait_until_usable()
+check('its right button opens the picker, and not the settings', window() is None, window())
+close_picker()
 
 js(f'T.Main.extensionManager.disableExtension("{UUID}"); await T.sleep(800)')
 gone = js(f'return !("{UUID}" in T.Main.panel.statusArea)')

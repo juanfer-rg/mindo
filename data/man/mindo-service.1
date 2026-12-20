@@ -1,0 +1,21 @@
+.TH MINDO\-SERVICE 1 "December 2026" "mindo 0.1.0" "User Commands"
+.SH NAME
+mindo\-service \- background service of Mindo
+.SH SYNOPSIS
+.B mindo\-service
+.SH DESCRIPTION
+Decides which wallpaper goes where and prepares the images. The GNOME Shell
+extension of Mindo draws them. When it stops, the wallpaper of the user comes
+back.
+.PP
+It takes no options, and it is not meant to be run by hand: systemd runs it as
+the user unit
+.BR mindo.service .
+To stop it:
+.PP
+.RS
+systemctl \-\-user stop mindo.service
+.RE
+.SH SEE ALSO
+.BR mindo (1),
+.BR systemctl (1)

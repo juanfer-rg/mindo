@@ -1,0 +1,52 @@
+Mindo for Debian and Ubuntu
+===========================
+
+Turning it on
+-------------
+
+The package does not change the settings of any user. Each one does this once:
+
+ 1. Log out and in again, so that GNOME Shell finds the extension.
+ 2. Open Mindo from the applications and press "Turn On".
+ 3. Choose the folders and, in General, "Start With the Session".
+
+Or, in a terminal, after logging in again:
+
+    gnome-extensions enable mindo@juanfer-rg.github.io
+    mindo folder add ~/Pictures/Wallpapers
+    mindo autostart on
+
+Upgrading
+---------
+
+The service restarts by itself with the new version. GNOME Shell keeps the
+previous extension until you log out and in again.
+
+Removing
+--------
+
+The service stops and your own wallpaper comes back. The button stays in the
+top bar until you log out. Your settings stay too, also after a purge, so a new
+installation continues where you left it. To delete them as well, first turn off
+the automatic start and the extension, before removing the package:
+
+    mindo autostart off
+    gnome-extensions disable mindo@juanfer-rg.github.io
+
+and then delete ~/.config/mindo, ~/.local/state/mindo and ~/.cache/mindo.
+
+Without the first step, systemd keeps a link in
+~/.config/systemd/user/graphical-session.target.wants/mindo.service
+that it ignores while Mindo is not installed.
+
+From a copy in /usr/local
+-------------------------
+
+A copy made with scripts/install.sh goes before this package: the terminal,
+systemd, D-Bus and GNOME Shell look first in /usr/local. Remove it from the
+folder of the source, as your user and without --purge:
+
+    scripts/uninstall.sh
+
+It also turns off the extension and the automatic start, so turn them on again
+as above. The settings, the folders and the prepared images stay.

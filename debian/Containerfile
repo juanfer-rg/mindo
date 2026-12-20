@@ -1,0 +1,11 @@
+# Where scripts/build-deb.sh builds the package: the oldest supported system,
+# so that the result also works in the newer ones.
+FROM docker.io/library/debian:trixie
+RUN echo 'deb http://deb.debian.org/debian trixie-backports main' \
+        > /etc/apt/sources.list.d/backports.list \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential debhelper lintian python3 ca-certificates \
+        libgtk-4-dev libadwaita-1-dev libglib2.0-dev-bin desktop-file-utils \
+        cargo/trixie-backports rustc/trixie-backports libstd-rust-dev/trixie-backports \
+    && rm -rf /var/lib/apt/lists/*

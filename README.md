@@ -66,7 +66,8 @@ changes, and opens the picker and the settings.
 
 ## Picker
 
-`Super+W`, or `mindo picker`, opens a full screen carousel with all the images.
+`Super+W`, `mindo picker`, or the right button on the launcher of Mindo, opens a
+full screen carousel with all the images.
 The selected one is previewed behind, with or without blur.
 
 | Action | Keyboard | Mouse |

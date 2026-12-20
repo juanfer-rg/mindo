@@ -1,0 +1,38 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export CARGO_TARGET_DIR = $(CURDIR)/target
+
+extension = debian/mindo/usr/share/gnome-shell/extensions/mindo@juanfer-rg.github.io
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	cargo build --release --locked
+	python3 scripts/third-party-licenses.py > target/THIRD-PARTY-LICENSES
+
+# The other tests need more than a build: see Building in README.md.
+override_dh_auto_test:
+	desktop-file-validate data/*.desktop
+
+override_dh_auto_clean:
+	rm -rf target
+
+execute_after_dh_install:
+	glib-compile-schemas --strict $(extension)/schemas
+
+# Each user decides whether Mindo starts, so nothing is enabled for everybody.
+# The scripts of the package restart and stop the service.
+override_dh_installsystemduser:
+
+# A disk without Unix permissions shows every file as executable.
+override_dh_fixperms:
+	dh_fixperms
+	find debian/mindo -type d -exec chmod 755 {} +
+	find debian/mindo -path debian/mindo/DEBIAN -prune -o -type f -exec chmod 644 {} +
+	chmod 755 debian/mindo/usr/bin/*
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym

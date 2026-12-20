@@ -1,0 +1,93 @@
+.TH MINDO 1 "December 2026" "mindo 0.1.0" "User Commands"
+.SH NAME
+mindo \- change the wallpaper per workspace, per monitor, or per both
+.SH SYNOPSIS
+.B mindo
+.I COMMAND
+.RI [ OPTIONS ]
+.SH DESCRIPTION
+Controls the Mindo service of the current user. Any command that changes
+something starts the service if it is not running.
+.SH COMMANDS
+.TP
+.BR next ", " previous
+Change the wallpapers.
+.TP
+.BR pause ", " resume ", " toggle
+Control the automatic changes. The pause is remembered.
+.TP
+.BI interval " TIME"
+Set the time between changes, such as
+.BR 30s ", " 15m " or " 2h .
+At least 5 seconds.
+.TP
+.BR "mode workspace" | monitor | combined
+Choose what gets a wallpaper of its own.
+.TP
+.BR "order random" | sequential
+Choose the order of the images.
+.TP
+.BI set " IMAGE"
+Show an image until the next change. It takes
+.B \-\-workspace
+and
+.BR \-\-monitor .
+.TP
+.B place general
+.TQ
+.BI "place image" " PATH"
+.TQ
+.BI "place folder" " PATH"
+Choose what a place always shows. It takes
+.B \-\-workspace
+and
+.BR \-\-monitor .
+.TP
+.BI "folder add" " PATH"
+.TQ
+.BI "folder remove" " PATH"
+.TQ
+.B folder list
+Manage the folders with images, 5 at most.
+.TP
+.B picker
+Open the wallpaper picker.
+.TP
+.B settings
+Open the settings window.
+.TP
+.BR "autostart on" | off
+Start with the session, or not.
+.TP
+.B status
+Show the current state. Add
+.B \-\-json
+for scripts.
+.SH OPTIONS
+.TP
+.BI \-\-workspace " NUMBER"
+The position of the workspace, from 1. Without it, all of them.
+.TP
+.BI \-\-monitor " CONNECTOR"
+The connector of the monitor, such as
+.BR eDP\-1 .
+Without it, all of them.
+.TP
+.BR \-h ", " \-\-help
+Show the help, also of each command.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH FILES
+.TP
+.I ~/.config/mindo/config.toml
+The settings.
+.TP
+.I ~/.local/state/mindo
+The current images and the position in the order.
+.TP
+.I ~/.cache/mindo
+Prepared images. It can be deleted at any time.
+.SH SEE ALSO
+.BR mindo\-service (1),
+.BR mindo\-picker (1)

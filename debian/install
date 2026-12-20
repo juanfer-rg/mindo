@@ -1,0 +1,15 @@
+data/icons/io.github.juanfer_rg.Mindo.svg usr/share/icons/hicolor/scalable/apps
+data/io.github.juanfer_rg.Mindo.Picker.desktop usr/share/applications
+data/io.github.juanfer_rg.Mindo.Picker.service usr/share/dbus-1/services
+data/io.github.juanfer_rg.Mindo.Settings.desktop usr/share/applications
+data/io.github.juanfer_rg.Mindo.Settings.service usr/share/dbus-1/services
+data/io.github.juanfer_rg.Mindo.service usr/share/dbus-1/services
+data/mindo.service usr/lib/systemd/user
+extension/*.js usr/share/gnome-shell/extensions/mindo@juanfer-rg.github.io
+extension/icons usr/share/gnome-shell/extensions/mindo@juanfer-rg.github.io
+extension/icons/io.github.juanfer_rg.Mindo-symbolic.svg usr/share/icons/hicolor/symbolic/apps
+extension/metadata.json usr/share/gnome-shell/extensions/mindo@juanfer-rg.github.io
+extension/schemas usr/share/gnome-shell/extensions/mindo@juanfer-rg.github.io
+target/release/mindo usr/bin
+target/release/mindo-picker usr/bin
+target/release/mindo-service usr/bin

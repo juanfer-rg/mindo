@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+# When it stops, the service puts back the wallpaper of the user if it had
+# replaced it, and the extension goes back to it too. It keeps running during
+# an upgrade.
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl list-units --no-legend --plain --state=active 'user@*.service' \
+        | sed -n 's/^user@\([0-9]*\)\.service.*/\1/p' \
+        | while read -r uid; do
+            timeout 60 systemctl --user --machine="$uid@" --quiet stop mindo.service \
+                < /dev/null || true
+        done
+fi
+
+#DEBHELPER#

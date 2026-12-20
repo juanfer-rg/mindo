@@ -56,6 +56,17 @@ pub fn run() -> glib::ExitCode {
         Some(window) => window.present(),
         None => open(app),
     });
+    // In the launcher, with the right button. It does not open the settings.
+    let picker = gio::ActionEntry::builder("picker").activate(|app: &adw::Application, _, _| {
+        let hold = app.hold();
+        glib::spawn_future_local(async move {
+            if let Err(error) = bus::open_picker().await {
+                eprintln!("cannot open the picker: {error}");
+            }
+            drop(hold);
+        });
+    });
+    app.add_action_entries([picker.build()]);
     // The option is not for GTK.
     app.run_with_args(&std::env::args().filter(|a| a != "--settings").collect::<Vec<_>>())
 }
