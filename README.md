@@ -50,7 +50,7 @@ Open them from the applications, from the button in the top bar or with
 | General | The mode, the time between changes, the order, and starting with the session |
 | Places | What each workspace, monitor or combination of both shows: the general folders, a fixed image, or a folder of its own |
 | Folders | The general folders, 5 at most |
-| History | The images shown lately, to show one again |
+| History | The images shown lately, up to 60, to show one again |
 | Picker | Its shortcut, or none, and the blur |
 
 A fixed image stays until you choose something else for that place. Each mode

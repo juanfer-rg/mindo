@@ -8,6 +8,7 @@ use std::{
 use adw::prelude::*;
 use gtk::{gio, glib};
 use mindo::{Status, Wallpaper};
+use mindo_core::engine::RECENT_LENGTH;
 
 use super::{Context, Page, file_name, heading, thumbnails};
 
@@ -79,6 +80,15 @@ impl History {
         title.set_margin_start(32);
         let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
         page.append(&title);
+        let limit = gtk::Label::builder()
+            .label(format!("Up to {RECENT_LENGTH} images, the latest first"))
+            .xalign(0.0)
+            .wrap(true)
+            .margin_start(32)
+            .margin_end(32)
+            .css_classes(["dim-label"])
+            .build();
+        page.append(&limit);
         page.append(&stack);
         Rc::new(Self { page: page.upcast(), model, stack })
     }

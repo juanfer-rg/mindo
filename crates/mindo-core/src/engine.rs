@@ -16,7 +16,8 @@ use crate::{
 };
 
 const HISTORY_LENGTH: usize = 50;
-const RECENT_LENGTH: usize = 60;
+/// How many images the list of recent ones keeps.
+pub const RECENT_LENGTH: usize = 60;
 
 /// Decides which image goes in each slot.
 ///

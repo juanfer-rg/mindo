@@ -203,7 +203,7 @@ check('and not its files', os.path.isdir(f'{extra}/more'))
 
 # --- History ---
 go('History')
-js('await T.sleep(400)')
+js(f'await T.sleep(400); await T.shot("{OUT}/history.png")')
 latest = os.path.basename(status()['recent'][0])[:2]
 click(FIRST_RECENT)
 press(*['Down'] * 6, 'Return')  # Everywhere
