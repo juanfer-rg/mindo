@@ -19,8 +19,9 @@ Vcs-Browser: https://github.com/juanfer-rg/mindo
 Package: mindo
 Architecture: amd64
 Depends: dbus-user-session,
-         gnome-shell (>= 48),
-         gnome-shell (<< 52~),
+         gnome-shell (>= 50~),
+         gnome-shell (<< 51~),
+         init-system-helpers (>= 1.66~),
          libadwaita-1-0 (>= 1.7),
          libglib2.0-bin,
          libgtk-4-1 (>= 4.14),

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Debian package in a clean Debian 13 container, with podman or
+# Builds the Debian package in a clean Ubuntu 26.04 container, with podman or
 # docker, and checks it with lintian. It does not install anything.
 #
 # Usage: build-deb.sh [FOLDER]     where to leave it (default: dist)

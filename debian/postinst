@@ -1,26 +1,25 @@
 #!/bin/sh
 set -e
 
-# Runs systemctl for every user with a session.
-each_user() {
-    systemctl list-units --no-legend --plain --state=active 'user@*.service' \
-        | sed -n 's/^user@\([0-9]*\)\.service.*/\1/p' \
-        | while read -r uid; do
-            timeout 60 systemctl --user --machine="$uid@" "$@" < /dev/null || true
-        done
-}
-
 if [ "$1" = configure ]; then
     if [ -d /run/systemd/system ]; then
-        each_user daemon-reload
-        # Only where it was running: nobody gets it started.
-        each_user --quiet try-restart mindo.service
+        deb-systemd-invoke --user daemon-reload || true
+        # A new version takes the place of the one that is running. With
+        # "restart", deb-systemd-invoke would also start it for the users who
+        # have stopped it, so this is "try-restart", which it does not have.
+        systemctl list-units --no-legend --plain --state=active 'user@*.service' \
+            | sed -n 's/^user@\([0-9]*\)\.service.*/\1/p' \
+            | while read -r uid; do
+                timeout 60 systemctl --user --machine="$uid@" --quiet \
+                    try-restart mindo.service < /dev/null || true
+            done
     fi
     if [ -e /usr/local/bin/mindo-service ]; then
         cat >&2 << 'EOF'
 mindo: there is another copy in /usr/local, and it goes before this one.
 mindo: to remove it, run scripts/uninstall.sh from its source as your user,
-mindo: without --purge, and then turn Mindo on again. Your settings stay.
+mindo: without --purge. Then log out and in, and turn Mindo on again. Your
+mindo: settings stay.
 mindo: see /usr/share/doc/mindo/README.Debian
 EOF
     fi

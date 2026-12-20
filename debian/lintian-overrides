@@ -1,0 +1,5 @@
+# deb-systemd-invoke has no "try-restart", and its "restart" would start the
+# service of users who have stopped it.
+mindo: maintainer-script-calls-systemctl [postinst:*]
+# The programs are written in Rust, which does not use these functions of C.
+mindo: hardening-no-fortify-functions [usr/bin/*]

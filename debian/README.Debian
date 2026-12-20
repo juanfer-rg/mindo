@@ -48,5 +48,5 @@ folder of the source, as your user and without --purge:
 
     scripts/uninstall.sh
 
-It also turns off the extension and the automatic start, so turn them on again
-as above. The settings, the folders and the prepared images stay.
+It also turns off the extension and the automatic start. Log out and in again,
+and turn them on as above. The settings, the folders and the prepared images stay.

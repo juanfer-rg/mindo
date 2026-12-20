@@ -3,11 +3,7 @@ set -e
 
 # The settings of the users are theirs: not even a purge touches them.
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    systemctl list-units --no-legend --plain --state=active 'user@*.service' \
-        | sed -n 's/^user@\([0-9]*\)\.service.*/\1/p' \
-        | while read -r uid; do
-            timeout 60 systemctl --user --machine="$uid@" daemon-reload < /dev/null || true
-        done
+    deb-systemd-invoke --user --no-dbus daemon-reload || true
 fi
 
 #DEBHELPER#
